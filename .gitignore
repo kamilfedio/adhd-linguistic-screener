@@ -1,0 +1,22 @@
+# uv
+.venv/
+uv.lock
+
+data/
+*.db
+*.sqlite
+
+models/
+*.gguf
+*.bin
+
+.ipynb_checkpoints/
+
+.env
+.env.*
+!.env.example
+
+.pyright/
+.ruff_cache/
+__pycache__/
+.DS_Store
