@@ -3,9 +3,11 @@
 from loguru import logger
 from sentence_transformers import SentenceTransformer
 
+DEFAULT_MODEL: str = "OPI-PIB/PolDense-400M"
+
 
 class EmbeddingsClient:
-    def __init__(self, model_name: str = "Qwen/Qwen3-Embedding-0.6B") -> None:
+    def __init__(self, model_name: str = DEFAULT_MODEL) -> None:
         self._client = SentenceTransformer(model_name)
 
         logger.debug("Initialized embeddings client with model: {}", model_name)
@@ -20,7 +22,7 @@ if __name__ == "__main__":
 
     parser = ArgumentParser("embedding client")
 
-    parser.add_argument("--model", type=str, default="Qwen/Qwen3-Embedding-0.6B")
+    parser.add_argument("--model", type=str, default=DEFAULT_MODEL)
     parser.add_argument("--text", type=str, required=True)
 
     args = parser.parse_args()
