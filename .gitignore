@@ -20,3 +20,12 @@ models/
 .ruff_cache/
 __pycache__/
 .DS_Store
+
+logs/
+
+.agents/skills/developing-with-streamlit
+.claude/skills/developing-with-streamlit
+.pytest_cache/
+.claude/
+.agents/
+prototyp/
