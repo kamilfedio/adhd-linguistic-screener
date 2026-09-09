@@ -23,6 +23,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "basedpyright>=1.39.7",
+    "deepeval>=4.2.2",
     "ipykernel>=7.3.0",
     "poethepoet>=0.48.0",
     "pre-commit>=4.6.0",
