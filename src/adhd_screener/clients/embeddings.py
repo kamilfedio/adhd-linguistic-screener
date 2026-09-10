@@ -1,5 +1,3 @@
-"""Embedding client"""
-
 import numpy as np
 from loguru import logger
 from sentence_transformers import SentenceTransformer
