@@ -3,7 +3,7 @@ import pytest
 from numpy.linalg import norm
 from sklearn.metrics.pairwise import cosine_similarity
 
-from adhd_screener.clients.embeddings import DEFAULT_MODEL, EmbeddingsClient
+from adhd_screener.clients.embeddings import EmbeddingsClient
 
 from .conftest import SentenceTransformerCalls
 
@@ -105,7 +105,7 @@ def test_embed_uses_query_prompt_when_query_flag_is_enabled(
 @pytest.mark.embeddings
 @pytest.mark.slow
 def test_embed_returns_real_model_vector_as_numpy_array() -> None:
-    client = EmbeddingsClient(model_name=DEFAULT_MODEL)
+    client = EmbeddingsClient()
     vector = client.embed("Wczoraj miałem ochotę na zjedzenie zupy")
 
     assert isinstance(vector, np.ndarray), "Model output should be a numpy array"
@@ -119,7 +119,7 @@ def test_embed_returns_real_model_vector_as_numpy_array() -> None:
 @pytest.mark.embeddings
 @pytest.mark.slow
 def test_embed_returns_real_model_batch_as_numpy_matrix() -> None:
-    client = EmbeddingsClient(model_name=DEFAULT_MODEL)
+    client = EmbeddingsClient()
     texts = [
         "Wczoraj miałem ochotę na zjedzenie zupy",
         "Zmieniam zdanie, chce coś innego",
@@ -143,7 +143,7 @@ def test_embed_returns_real_model_batch_as_numpy_matrix() -> None:
 @pytest.mark.embeddings
 @pytest.mark.slow
 def test_embed_result_normalization() -> None:
-    client = EmbeddingsClient(model_name=DEFAULT_MODEL)
+    client = EmbeddingsClient()
     vector = client.embed("Wczoraj miałem ochotę na zjedzenie zupy")
 
     assert pytest.approx(norm(vector), rel=1e-3) == 1.0, (
@@ -155,7 +155,7 @@ def test_embed_result_normalization() -> None:
 @pytest.mark.embeddings
 @pytest.mark.slow
 def test_semantic_sanity() -> None:
-    client = EmbeddingsClient(model_name=DEFAULT_MODEL)
+    client = EmbeddingsClient()
     query_embedding = client.embed("Jak dożyć 100 lat?", query=True).reshape(1, -1)
     answers = [
         "Trzeba zdrowo się odżywiać i uprawiać sport.",

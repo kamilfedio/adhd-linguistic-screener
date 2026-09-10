@@ -12,6 +12,8 @@ requires-python = ">=3.12"
 dependencies = [
     "docling>=2.126.0",
     "loguru>=0.7.3",
+    "mlx-lm>=0.31.3",
+    "openai>=3.10.0",
     "pydantic>=2.13.4",
     "pydantic-settings>=2.15.0",
     "python-dotenv>=1.2.2",
@@ -91,3 +93,15 @@ args=[
     {name="path", required=true},
 ]
 script = "adhd_screener.services.document_loader"
+
+[tool.poe.tasks.llm_ask]
+args=[
+    {name="prompt", required=true},
+]
+cmd = "python -m adhd_screener.clients.llm --ask-mode --prompt \"${prompt}\""
+
+[tool.poe.tasks.llm_chat]
+args=[
+    {name="system_prompt"},
+]
+script = "adhd_screener.clients.llm"

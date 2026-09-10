@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 from sentence_transformers.sentence_transformer import SentenceTransformer
 
+import adhd_screener.clients.llm as llm_module
 from tests.fakes import deterministic_embedding
 
 
@@ -55,5 +56,77 @@ def patched_sentence_transformer(
 
     monkeypatch.setattr(SentenceTransformer, "__init__", init_without_download)
     monkeypatch.setattr(SentenceTransformer, "encode", encode_without_model)
+
+    return calls
+
+
+class LLMCreateCall(TypedDict):
+    model: str
+    messages: list[dict[str, str]]
+    temperature: float
+    max_completion_tokens: int
+    extra_body: dict[str, Any] | None
+
+
+class OpenAICalls(TypedDict):
+    base_urls: list[str]
+    api_keys: list[str]
+    create_calls: list[LLMCreateCall]
+    response_contents: list[str | None]
+
+
+@pytest.fixture
+def patched_openai(monkeypatch: pytest.MonkeyPatch) -> OpenAICalls:
+    calls: OpenAICalls = {
+        "base_urls": [],
+        "api_keys": [],
+        "create_calls": [],
+        "response_contents": ["Tak, odpowiedz testowa"],
+    }
+
+    class FakeMessage:
+        def __init__(self, content: str | None) -> None:
+            self.content = content
+
+    class FakeChoice:
+        def __init__(self, content: str | None) -> None:
+            self.message = FakeMessage(content)
+
+    class FakeResponse:
+        def __init__(self, content: str | None) -> None:
+            self.choices = [FakeChoice(content)]
+
+    class FakeCompletions:
+        def create(
+            self,
+            *,
+            model: str,
+            messages: list[dict[str, str]],
+            temperature: float,
+            max_completion_tokens: int,
+            extra_body: dict[str, Any] | None,
+        ) -> FakeResponse:
+            calls["create_calls"].append(
+                {
+                    "model": model,
+                    "messages": messages,
+                    "temperature": temperature,
+                    "max_completion_tokens": max_completion_tokens,
+                    "extra_body": extra_body,
+                }
+            )
+            return FakeResponse(calls["response_contents"].pop(0))
+
+    class FakeChat:
+        def __init__(self) -> None:
+            self.completions = FakeCompletions()
+
+    class FakeOpenAI:
+        def __init__(self, *, base_url: str, api_key: str) -> None:
+            calls["base_urls"].append(base_url)
+            calls["api_keys"].append(api_key)
+            self.chat = FakeChat()
+
+    monkeypatch.setattr(llm_module, "OpenAI", FakeOpenAI)
 
     return calls

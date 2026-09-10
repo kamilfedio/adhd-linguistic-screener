@@ -117,10 +117,17 @@ class DocumentLoader:
 if __name__ == "__main__":
     from argparse import ArgumentParser
 
+    from adhd_screener.config import Config
+
     parser = ArgumentParser("Document Loader")
     parser.add_argument("--path", type=Path, help="Path to the document to load")
     args = parser.parse_args()
 
-    loader = DocumentLoader()
+    config = Config()
+
+    loader = DocumentLoader(
+        save_path=config.document_loader.save_path,
+        save_raw_path=config.document_loader.raw_path,
+    )
     result = loader.load(args.path)
     logger.info(result)

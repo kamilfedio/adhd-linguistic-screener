@@ -1,5 +1,3 @@
-"""Configuration for loguru logger"""
-
 import sys
 from pathlib import Path
 from typing import Any, Literal
