@@ -105,3 +105,9 @@ args=[
     {name="system_prompt"},
 ]
 script = "adhd_screener.clients.llm"
+
+[tool.poe.tasks.pipeline_extract]
+args=[
+    {name="path", required=true},
+]
+script = "adhd_screener.pipelines.extract"
