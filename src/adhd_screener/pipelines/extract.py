@@ -1,29 +1,18 @@
 import json
-import re
-import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 from time import perf_counter
-from typing import Literal, Protocol, TypedDict
+from typing import Literal, Protocol
 
 import numpy as np
 from loguru import logger
-from pydantic import BaseModel, ValidationError
+from pydantic import ValidationError
 
-from adhd_screener.clients import EmbeddingsClient, LLMClient
 from adhd_screener.schemas import ExtractRulesResponse, RuleSchema
 from adhd_screener.services import DocumentChunk, DocumentChunker, DocumentLoader
 
-JSON_MARKDOWN_RE = re.compile(r"^\s*```(?:json)?\s*(?P<json>.*?)\s*```\s*$", re.DOTALL)
-
-
-class RuleSimilarityChecker(BaseModel):
-    result: bool
-
-
-class SimilarRulePair(TypedDict):
-    idx: int
-    score: float
+from .schemas import RuleSimilarityChecker, SimilarRulePair
+from .utils import build_rule_texts, extract_json_content, source_fragment_matches
 
 
 @dataclass
@@ -42,6 +31,22 @@ class PipelineContext:
 
 class PipelineStep(Protocol):
     def run(self, ctx: PipelineContext) -> PipelineContext: ...
+
+
+class SupportsLLMAsk(Protocol):
+    def ask(
+        self,
+        prompt: str,
+        system_prompt: str | None = None,
+        temperature: float = 0.0,
+        model: str | None = None,
+        max_completion_tokens: int | None = None,
+        disable_thinking: bool = True,
+    ) -> str: ...
+
+
+class SupportsEmbed(Protocol):
+    def embed(self, text: str | list[str], query: bool = False) -> np.ndarray: ...
 
 
 class LoadFileStep:
@@ -80,7 +85,7 @@ class SplitToChunksStep:
 class ExtractRulesStep:
     def __init__(
         self,
-        llm: LLMClient,
+        llm: SupportsLLMAsk,
         system_prompt_path: Path = Path("./prompts/extract_rules.txt"),
         temperature: float = 0.1,
         max_completion_tokens: int = 4096,
@@ -109,8 +114,7 @@ class ExtractRulesStep:
         return ctx
 
     def _try_chunk(self, chunk: DocumentChunk, tries: int = 3) -> list[RuleSchema]:
-        idx = 0
-        while idx < tries:
+        for idx in range(tries):
             content = self._llm.ask(
                 prompt=chunk.text,
                 system_prompt=self._system_prompt,
@@ -130,7 +134,6 @@ class ExtractRulesStep:
                 return response.rules
             except ValidationError:
                 logger.warning("response not in available schema, try: {}", idx)
-                idx += 1
         return []
 
     def _is_empty_rules_response(self, content: str) -> bool:
@@ -178,8 +181,8 @@ class VerifySourceFragmentsStep:
 class DeduplicationStep:
     def __init__(
         self,
-        embedding_client: EmbeddingsClient,
-        llm: LLMClient,
+        embedding_client: SupportsEmbed,
+        llm: SupportsLLMAsk,
         system_prompt: Path = Path("./prompts/extract_rules_similarity_check.txt"),
         similarity_threshold: float = 0.9,
         similarity_hard_threshold: float = 0.95,
@@ -202,7 +205,7 @@ class DeduplicationStep:
         if not ctx.verified_rules:
             return ctx
 
-        rule_texts = self._build_rule_texts(ctx.verified_rules)
+        rule_texts = build_rule_texts(ctx.verified_rules)
         embeddings = self._embed_rules(rule_texts)
         similar_pairs = self._find_similar_pairs(embeddings)
         ctx.deduplicated_rules = self._deduplicate_rules(
@@ -211,12 +214,6 @@ class DeduplicationStep:
         )
 
         return ctx
-
-    def _build_rule_texts(self, rules: list[RuleSchema]) -> list[str]:
-        return [
-            f"{rule.name.strip().casefold()}: {rule.description.strip().casefold()}"
-            for rule in rules
-        ]
 
     def _embed_rules(self, rule_texts: list[str]) -> np.ndarray:
         embeddings = self._embedding_client.embed(rule_texts)
@@ -271,12 +268,14 @@ class DeduplicationStep:
             return True
         return self._llm_confirms_duplicate(rule, other_rule)
 
-    def _llm_confirms_duplicate(self, rule: RuleSchema, other_rule: RuleSchema) -> bool:
+    def _llm_confirms_duplicate(
+        self, rule: RuleSchema, other_rule: RuleSchema, tries: int = 3
+    ) -> bool:
         prompt = (
             f"Rule 1: {rule.model_dump_json()}\nRule 2: {other_rule.model_dump_json()}"
         )
 
-        for attempt in range(3):
+        for attempt in range(tries):
             content = self._llm.ask(
                 prompt=prompt,
                 system_prompt=self._system_prompts,
@@ -329,38 +328,10 @@ class Pipeline:
         return ctx
 
 
-def extract_json_content(content: str) -> str:
-    match = JSON_MARKDOWN_RE.match(content)
-    if match is None:
-        return content.strip()
-    return match.group("json").strip()
-
-
-def normalize_fragment_text(text: str) -> str:
-    normalized = unicodedata.normalize("NFKC", text)
-    return re.sub(r"\s+", " ", normalized).strip()
-
-
-def normalize_fragment_match_text(text: str) -> str:
-    normalized = normalize_fragment_text(text).casefold()
-    normalized = re.sub(r"[^\w]+", " ", normalized)
-    return normalize_fragment_text(normalized)
-
-
-def source_fragment_matches(source_fragment: str, chunk_text: str) -> bool:
-    source = normalize_fragment_text(source_fragment)
-    chunk = normalize_fragment_text(chunk_text)
-    if source in chunk:
-        return True
-
-    source_for_matching = normalize_fragment_match_text(source_fragment)
-    chunk_for_matching = normalize_fragment_match_text(chunk_text)
-    return source_for_matching in chunk_for_matching
-
-
 if __name__ == "__main__":
     from argparse import ArgumentParser
 
+    from adhd_screener.clients import LLMClient
     from adhd_screener.config import Config
 
     parser = ArgumentParser()

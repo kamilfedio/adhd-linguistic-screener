@@ -18,8 +18,25 @@ class FakeLLM:
         self.response = response
         self.calls: list[dict[str, Any]] = []
 
-    def ask(self, **_: Any) -> str:
-        self.calls.append(_)
+    def ask(
+        self,
+        prompt: str,
+        system_prompt: str | None = None,
+        temperature: float = 0.0,
+        model: str | None = None,
+        max_completion_tokens: int | None = None,
+        disable_thinking: bool = True,
+    ) -> str:
+        self.calls.append(
+            {
+                "prompt": prompt,
+                "system_prompt": system_prompt,
+                "temperature": temperature,
+                "model": model,
+                "max_completion_tokens": max_completion_tokens,
+                "disable_thinking": disable_thinking,
+            }
+        )
         return self.response
 
 
