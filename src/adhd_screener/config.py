@@ -23,7 +23,21 @@ class DocumentLoaderConfig(Base):
     raw_path: Path = Field(Path("./data/raw"))
 
 
+class DocumentChunkerConfig(Base):
+    chunk_size: int = Field(4096)
+    chunk_overlap: int = Field(2)
+
+
+class ExtractRulesStepConfig(Base):
+    temperature: float = Field(0.0)
+    system_prompt_path: Path = Field(Path("./prompts/rule_prompt.txt"))
+    max_completions: int = Field(8192)
+    disable_thinking: bool = Field(True)
+
+
 class Config(Base):
     open_ai: OpenAIConfig = OpenAIConfig()  # type: ignore
     embedding: EmbeddingConfig = EmbeddingConfig()  # type: ignore
     document_loader: DocumentLoaderConfig = DocumentLoaderConfig()  # type: ignore
+    document_chunker: DocumentChunkerConfig = DocumentChunkerConfig()  # type: ignore
+    extract_rules_step: ExtractRulesStepConfig = ExtractRulesStepConfig()  # type: ignore
