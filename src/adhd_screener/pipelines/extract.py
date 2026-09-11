@@ -8,11 +8,18 @@ import numpy as np
 from loguru import logger
 from pydantic import ValidationError
 
+from adhd_screener.clients import EmbeddingsClient
 from adhd_screener.schemas import ExtractRulesResponse, RuleSchema
 from adhd_screener.services import DocumentChunk, DocumentChunker, DocumentLoader
 
 from .schemas import RuleSimilarityChecker, SimilarRulePair
-from .utils import build_rule_texts, extract_json_content, source_fragment_matches
+from .utils import (
+    SupportsEmbed,
+    SupportsLLMAsk,
+    build_rule_texts,
+    extract_json_content,
+    source_fragment_matches,
+)
 
 
 @dataclass
@@ -31,22 +38,6 @@ class PipelineContext:
 
 class PipelineStep(Protocol):
     def run(self, ctx: PipelineContext) -> PipelineContext: ...
-
-
-class SupportsLLMAsk(Protocol):
-    def ask(
-        self,
-        prompt: str,
-        system_prompt: str | None = None,
-        temperature: float = 0.0,
-        model: str | None = None,
-        max_completion_tokens: int | None = None,
-        disable_thinking: bool = True,
-    ) -> str: ...
-
-
-class SupportsEmbed(Protocol):
-    def embed(self, text: str | list[str], query: bool = False) -> np.ndarray: ...
 
 
 class LoadFileStep:
@@ -357,6 +348,7 @@ if __name__ == "__main__":
         model=config.open_ai.model,
         max_completion_tokens=8192,
     )
+    embedding_client = EmbeddingsClient(model_name=config.embedding.model)
 
     load_file_step = LoadFileStep(document_loader=document_loader)
     chunk_step = SplitToChunksStep(chunker=chunker)
@@ -367,9 +359,16 @@ if __name__ == "__main__":
         max_completion_tokens=config.extract_rules_step.max_completions,
     )
     verify_step = VerifySourceFragmentsStep()
+    deduplicate_step = DeduplicationStep(
+        llm=llm,
+        embedding_client=embedding_client,
+        similarity_hard_threshold=0.9,
+        similarity_threshold=0.75,
+        temperature=0.0,
+    )
 
     pipeline = Pipeline(
-        steps=[load_file_step, chunk_step, extract_step, verify_step],
+        steps=[load_file_step, chunk_step, extract_step, verify_step, deduplicate_step],
     )
     ctx = pipeline.run(ctx)
 

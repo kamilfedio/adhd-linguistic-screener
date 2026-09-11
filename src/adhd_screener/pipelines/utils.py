@@ -1,9 +1,28 @@
 import re
 import unicodedata
+from typing import Protocol
+
+import numpy as np
 
 from adhd_screener.schemas import RuleSchema
 
 JSON_MARKDOWN_RE = re.compile(r"^\s*```(?:json)?\s*(?P<json>.*?)\s*```\s*$", re.DOTALL)
+
+
+class SupportsLLMAsk(Protocol):
+    def ask(
+        self,
+        prompt: str,
+        system_prompt: str | None = None,
+        temperature: float = 0.0,
+        model: str | None = None,
+        max_completion_tokens: int | None = None,
+        disable_thinking: bool = True,
+    ) -> str: ...
+
+
+class SupportsEmbed(Protocol):
+    def embed(self, text: str | list[str], query: bool = False) -> np.ndarray: ...
 
 
 def extract_json_content(content: str) -> str:
