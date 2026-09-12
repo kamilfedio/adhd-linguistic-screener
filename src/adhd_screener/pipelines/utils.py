@@ -1,10 +1,10 @@
 import re
-import unicodedata
 from typing import Protocol
 
 import numpy as np
 
 from adhd_screener.schemas import RuleSchema
+from adhd_screener.services.document_cleaner import normalize_fragment_text
 
 JSON_MARKDOWN_RE = re.compile(r"^\s*```(?:json)?\s*(?P<json>.*?)\s*```\s*$", re.DOTALL)
 
@@ -32,20 +32,15 @@ def extract_json_content(content: str) -> str:
     return match.group("json").strip()
 
 
-def _normalize_fragment_text(text: str) -> str:
-    normalized = unicodedata.normalize("NFKC", text)
-    return re.sub(r"\s+", " ", normalized).strip()
-
-
 def _normalize_fragment_match_text(text: str) -> str:
-    normalized = _normalize_fragment_text(text).casefold()
+    normalized = normalize_fragment_text(text).casefold()
     normalized = re.sub(r"[^\w]+", " ", normalized)
-    return _normalize_fragment_text(normalized)
+    return normalize_fragment_text(normalized)
 
 
 def source_fragment_matches(source_fragment: str, chunk_text: str) -> bool:
-    source = _normalize_fragment_text(source_fragment)
-    chunk = _normalize_fragment_text(chunk_text)
+    source = normalize_fragment_text(source_fragment)
+    chunk = normalize_fragment_text(chunk_text)
     if source in chunk:
         return True
 
