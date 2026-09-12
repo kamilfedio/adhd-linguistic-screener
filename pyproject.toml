@@ -11,6 +11,7 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "docling>=2.126.0",
+    "google-genai>=2.23.0",
     "loguru>=0.7.3",
     "mlx-lm>=0.31.3",
     "openai>=3.10.0",
@@ -111,3 +112,10 @@ args=[
     {name="path", required=true},
 ]
 script = "adhd_screener.pipelines.extract"
+
+[tool.poe.tasks.extract_data_preparation]
+args=[
+    {name="path", default="./data/articles"},
+    {name="output", default="./data/datasets/extract"},
+]
+cmd = "python -m tools.extract_data_preparation --path \"${path}\" --output \"${output}\""

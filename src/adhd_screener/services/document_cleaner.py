@@ -1,4 +1,5 @@
 import re
+import unicodedata
 from dataclasses import dataclass, field
 
 DEFAULT_BOILERPLATE_HEADINGS = frozenset(
@@ -28,6 +29,11 @@ DEFAULT_BOILERPLATE_LINES = frozenset(
         "reviewed by",
     }
 )
+
+
+def normalize_fragment_text(text: str) -> str:
+    normalized = unicodedata.normalize("NFKC", text)
+    return re.sub(r"\s+", " ", normalized).strip()
 
 
 @dataclass(frozen=True)
