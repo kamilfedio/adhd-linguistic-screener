@@ -148,13 +148,16 @@ Hard hit → auto-drop later rule. Soft band → LLM boolean judge; invalid pars
 
 ## Evaluation & prompt optimization
 
+Scaffold under `tests/evals/` (thin harness for future metric work: deterministic
+grounding, reference match, expected shaped as `ExtractRulesResponse`).
+
 | Artifact | Detail |
 |----------|--------|
-| Goldens | `data/datasets/extract/golden_dataset.jsonl` (~26 records, balanced empty/positive) |
+| Goldens | `data/datasets/extract/golden_dataset.jsonl` (~48 records, balanced empty/positive) |
 | Record shape | `{"input": <chunk>, "expected_output": {} \| <single RuleSchema>}` — not full multi-rule responses |
-| Metrics | DeepEval `GEval` (“Extract Rules Correctness”, rubric 0–10, threshold 0.5) + `JsonCorrectnessMetric` on `ExtractRulesResponse` |
+| Metrics | DeepEval `GEval` (“Extract Rules Correctness”) + `JsonCorrectnessMetric` on `ExtractRulesResponse` |
 | Harness | `tests/evals/` — traced extract via `@observe`; override prompt with `EXTRACT_RULES_PROMPT` |
-| Optimizer | `tools/prompt_optimalization.py` — DeepEval **GEPA**; target = local Gemma; rewrite/judge = Gemini; JsonCorrectness often skipped to cut cost |
+| Optimizer | `tools/prompt_optimalization.py` — DeepEval **GEPA**; target = local Gemma; rewrite/judge = Gemini; JsonCorrectness skipped to cut cost |
 | GEPA defaults | iterations 20, minibatch 4, pareto 8, patience 8 |
 
 Unit tests cover loader/cleaner/chunker/clients/pipeline with fakes. CI runs lint + basedpyright + pytest (including slow/LLM markers on `main` paths). DeepEval evals need Gemini keys and are WIP.
@@ -194,7 +197,8 @@ Prioritize by leverage against current code:
 - Optional: cluster / merge instead of drop.
 
 ### C. Eval & prompt search
-- Expand goldens beyond ~5 marker names and 26 rows; cover Kim/Gregg features; add multi-rule goldens if product output is multi-rule.
+- Expand goldens beyond ~5 marker names and ~48 rows; cover Kim/Gregg features; add multi-rule goldens if product output is multi-rule.
+- Add deterministic gates (source grounding, reference-rule match); align expected_output to `ExtractRulesResponse`.
 - Align judge–target models or measure judge bias (Gemini judging Gemma).
 - Make GEPA actually move `extract_rules.optimized.txt`; wire winner into pipeline only if GEval improves.
 - Cost-aware inclusion of JsonCorrectness in optimizer.

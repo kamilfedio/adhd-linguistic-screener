@@ -1,3 +1,8 @@
+"""Traced single-chunk extract entry point for DeepEval evals.
+
+Scaffold only — future evals may pass existing_rules / multi-chunk context.
+"""
+
 import os
 from pathlib import Path
 
@@ -23,7 +28,6 @@ def run_traced_extract_rules(
     max_completion_tokens: int = 4096,
     disable_thinking: bool = False,
 ) -> str:
-    """Traced single-chunk extract entry point for DeepEval evals."""
     prompt_path = system_prompt_path or _default_system_prompt_path()
     update_current_trace(input=chunk_text, name="extract_rules")
     client = llm or LLMClient()

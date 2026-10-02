@@ -44,8 +44,6 @@ if _metrics_spec is None or _metrics_spec.loader is None:
 _metrics_mod = importlib.util.module_from_spec(_metrics_spec)
 _metrics_spec.loader.exec_module(_metrics_mod)
 make_extract_rules_correctness = _metrics_mod.make_extract_rules_correctness
-make_empty_gate_accuracy = _metrics_mod.make_empty_gate_accuracy
-make_example_completeness = _metrics_mod.make_example_completeness
 
 _PLACEHOLDER_RE = re.compile(r"\{\{\s*input\s*\}\}|\{input\}")
 _llm: LLMClient | None = None
@@ -151,13 +149,7 @@ def _patch_minibatch_logging() -> None:
 
 def _build_metrics(model: GeminiModel) -> list[Any]:
     # JsonCorrectness stays in tests/evals; skip it here to cut Gemini calls.
-    # EmptyGateAccuracy / ExampleCompleteness are free (no LLM) and keep GEPA
-    # from trading gate/completeness for format.
-    return [
-        make_empty_gate_accuracy(),
-        make_example_completeness(),
-        make_extract_rules_correctness(model),
-    ]
+    return [make_extract_rules_correctness(model)]
 
 
 def _load_dataset(path: Path) -> EvaluationDataset:

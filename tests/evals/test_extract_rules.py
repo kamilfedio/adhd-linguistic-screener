@@ -49,7 +49,20 @@ def _load_dataset(path: Path) -> EvaluationDataset:
 dataset = _load_dataset(DATASET_PATH)
 
 
-@pytest.mark.parametrize("golden", dataset.goldens, ids=lambda g: g.input[:48])
+def _golden_id(golden: Golden) -> str:
+    expected = golden.expected_output or ""
+    if expected in ("{}", ""):
+        kind = "empty"
+    else:
+        try:
+            payload = json.loads(expected)
+            kind = str(payload.get("name") or "positive")[:40]
+        except (json.JSONDecodeError, TypeError, AttributeError):
+            kind = "positive"
+    return f"{kind}-{abs(hash(golden.input)) % 10_000:04d}"
+
+
+@pytest.mark.parametrize("golden", dataset.goldens, ids=_golden_id)
 def test_extract_rules_tracing(golden: Golden) -> None:
     run_traced_extract_rules(golden.input)
     assert_test(golden=golden, metrics=SINGLE_TURN_TRACE_METRICS)
