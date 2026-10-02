@@ -1,14 +1,7 @@
 import json
-import sys
-from pathlib import Path
 
 from deepeval.test_case import LLMTestCase
-
-_EVALS_DIR = Path(__file__).resolve().parents[2] / "evals"
-if str(_EVALS_DIR) not in sys.path:
-    sys.path.insert(0, str(_EVALS_DIR))
-
-from metrics import (  # noqa: E402
+from metrics import (
     EmptyGateAccuracyMetric,
     ExampleCompletenessMetric,
     actual_output_examples_complete,

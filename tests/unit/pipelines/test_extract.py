@@ -100,7 +100,7 @@ def _valid_rule_json(
     *,
     name: str = "krotkie-odpowiedzi",
     description: str = "Pacjent odpowiada bardzo krótko.",
-    source_fragment: str = "Krótki opis źródłowy.",
+    source_fragment: str | list[str] = "Krótki opis źródłowy.",
     examples: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     if examples is None:
@@ -265,11 +265,16 @@ def test_extract_chunk_response_retries_incomplete_examples(
 
 
 def test_rule_schema_coerces_list_source_fragment_to_string() -> None:
-    rule = RuleSchema(
-        name="problemy-z-organizacja-narracji",
-        description="Opis.",
-        source_fragment=["While control narratives were sequential.", "Foo."],
-        examples=_balanced_examples(),
+    rule = RuleSchema.model_validate(
+        {
+            "name": "problemy-z-organizacja-narracji",
+            "description": "Opis.",
+            "source_fragment": [
+                "While control narratives were sequential.",
+                "Foo.",
+            ],
+            "examples": _balanced_examples(),
+        }
     )
 
     assert rule.source_fragment == "While control narratives were sequential. Foo."

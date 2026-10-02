@@ -66,11 +66,12 @@ venvPath = "."
 venv = ".venv"
 include = ["src", "tests"]
 exclude = ["notebooks", "scripts"]
+extraPaths = ["tests/evals"]
 reportMissingTypeStubs = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "tests/evals"]
 asyncio_mode = "auto"
 markers = [
     "unit: fast tests without network, model downloads, or Ollama",
