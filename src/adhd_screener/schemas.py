@@ -1,7 +1,7 @@
 import uuid
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 def _new_id() -> str:
@@ -21,9 +21,26 @@ class RuleSchema(BaseModel):
     chunk_index: int | None = None
     name: str
     description: str
-    type: Literal["global", "local"]
     source_fragment: str
     examples: list[RuleExample]
+
+    @field_validator("source_fragment", mode="before")
+    @classmethod
+    def _coerce_source_fragment(cls, value: object) -> object:
+        if isinstance(value, list) and all(isinstance(item, str) for item in value):
+            return " ".join(value)
+        return value
+
+    @field_validator("examples")
+    @classmethod
+    def _examples_must_be_balanced(cls, value: list[RuleExample]) -> list[RuleExample]:
+        labels = {example.label for example in value}
+        if "positive" not in labels or "negative" not in labels:
+            raise ValueError(
+                "rule examples must include at least one 'positive' and "
+                "one 'negative' example"
+            )
+        return value
 
 
 class ExtractRulesResponse(BaseModel):
