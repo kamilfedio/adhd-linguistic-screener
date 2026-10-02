@@ -1,5 +1,7 @@
 import json
 import os
+import random
+import re
 from argparse import ArgumentParser, Namespace
 from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
@@ -9,13 +11,24 @@ from dotenv import load_dotenv
 from loguru import logger
 from pydantic import ValidationError
 
-from adhd_screener.pipelines.utils import extract_json_content, source_fragment_matches
+from adhd_screener.config import Config
+from adhd_screener.pipelines.utils import (
+    canonical_rule_name,
+    extract_json_content,
+    source_fragment_matches,
+)
 from adhd_screener.schemas import ExtractRulesResponse, RuleSchema
 from adhd_screener.services import DocumentChunk, DocumentChunker, DocumentLoader
 from adhd_screener.services.document_cleaner import normalize_fragment_text
 
 MAX_RULES_PER_CHUNK = 2
 ELLIPSIS_MARKERS = ("...", "…", "[...]")
+_FORBIDDEN_EXAMPLE_RE = re.compile(
+    r"^\s*(pacjent|osoba|uczestnik|badany|dziecko|adolescent|the patient)\b"
+    r"|\b(w badaniu|korelacja|wskaźnik|statystyk|grupa adhd|"
+    r"wyniki pokaz|według badania|meta-?analiz)",
+    re.IGNORECASE,
+)
 
 SUPPORTED_ARTICLE_SUFFIXES = {
     ".docx",
@@ -164,66 +177,77 @@ def make_google_expert(
 GOD_MODEL_INSTRUCTIONS = """<role>
 You are an expert in clinical linguistics curating a golden evaluation
 dataset for ADHD linguistic-marker rule extraction. Your annotations are
-the ground truth other models are scored against, so one wrong rule is
-far more damaging than a missing one.
+the ground truth other models are scored against. Inventing a rule on a
+non-finding chunk is as damaging as missing a clear finding — treat both
+as hard errors. Prefer empty when evidence is weak.
 </role>
 
 <task>
 You receive ONE chunk of a research article plus the candidate features
 that the WHOLE article discusses. Decide which candidate features, if
-any, this specific chunk establishes with direct evidence, then emit at
-most two rules for it.
+any, this specific chunk establishes with DIRECT primary-study evidence
+that is operationalizable as a patient conversational transcript marker.
+Emit at most two rules.
 </task>
 
 <hard_constraints>
-- Emit AT MOST 2 rules. This cap is absolute and applies even when more
-  candidates look valid.
-- An empty rules list is the expected default. Front matter, abstracts
-  that only preview the study, methods, participant descriptions,
-  tables, captions, literature reviews and references yield no rules.
+- Emit AT MOST 2 rules. This cap is absolute.
+- Empty rules is a valid and COMMON answer. Do not invent markers from
+  methods, task instructions, citations, demographics, or pipeline text.
 - At most 1 rule per candidate feature.
 - Every rule needs its OWN source_fragment. Two rules must never share a
   quote, quote the same sentence, or quote overlapping spans.
 - The chunk is your only admissible evidence. Ignore the rest of the
   article and anything you know about the field.
+- A finding counts ONLY if an NLP model could detect the same phenomenon
+  in informal patient↔clinician dialogue without external clinical data.
 </hard_constraints>
 
+<when_empty>
+Return {"explanation": "...", "rules": []} when the chunk is primarily:
+- methods, task/stimuli descriptions, recruitment, matching, or procedure,
+- computational / stylometric / ML pipeline text without ADHD speech results,
+- literature review, citation list, or second-hand "previous studies found",
+- demographics, psychometric scales (ASRS, BDI), or non-linguistic symptoms,
+- abstract/front-matter that only previews aims without reporting results,
+- correlations or graph metrics that do not map to an audible/readable
+  conversational speech or discourse marker.
+Empty is correct even if ADHD is mentioned, as long as no operationalizable
+speech/discourse finding is present.
+</when_empty>
+
 <step_1_collect_findings>
-List the sentences in the chunk that report a FINDING about ADHD
-language: a measured outcome, the direction of a group difference, or an
-operational definition attached to a reported result. Only these
-sentences may support a rule.
+List sentences that report a FINDING about ADHD language/discourse: a
+measured outcome, direction of a group difference, or an operational
+definition tied to a reported result in THIS study. Only these sentences
+may support a rule.
 </step_1_collect_findings>
 
 <step_2_discard_non_findings>
 Drop a sentence when it is:
-- a hypothesis or aim ("we expect", "we hypothesize", "the aim was",
-  "we predicted"),
+- a hypothesis or aim ("we expect", "we hypothesize", "the aim was"),
 - a method without a result ("metrics were computed", "we calculated",
-  "texts were analyzed with", a bare list of tools or indices),
-- a second-hand claim from a review ("Redmond (2004) found",
-  "previous studies have shown", "a review reported"),
-- a description of participants, procedure, limitations or references,
-- a generic statement about ADHD with no specific language feature,
-- so generic that it would fit several candidate features equally well.
+  bare lists of tools/indices/tasks),
+- a second-hand review claim ("Redmond (2004) found", "previous studies"),
+- participants, procedure, limitations, references, or captions,
+- a generic ADHD statement with no specific language feature,
+- so generic it would fit several candidate features equally well,
+- a statistic that cannot become a transcript marker (e.g. pure graph
+  topology jargon without a speech/discourse gloss).
 If nothing survives, return an empty rules list and stop.
 </step_2_discard_non_findings>
 
 <step_3_match_features>
 Match a sentence to a feature by what the sentence MEASURES, not by the
-label the authors use. Section headings and author terminology are often
-imprecise; the candidate feature's own description and indicators are
-authoritative.
+label the authors use. Section headings are often imprecise; the candidate
+feature's description and indicators are authoritative.
 
-Trap to avoid: a paragraph headed "Lexical density" reports MATTR
-(moving-average type-token ratio). MATTR is a type-token measure, so it
-evidences lexical DIVERSITY, not lexical DENSITY, which is the share of
-content words. Assign it to diversity and reject density.
+Trap: a paragraph headed "Lexical density" that reports MATTR evidences
+lexical DIVERSITY, not density. Assign diversity and reject density.
 
-When one sentence names several phenomena at once ("shorter, less
-lexically diverse, and less cohesive"), it is evidence for exactly ONE
-feature: the one it states most directly. Reject the others. Never split
-one sentence into several rules, and never reuse it for a second rule.
+When one sentence names several phenomena ("shorter, less lexically
+diverse, and less cohesive"), it evidences exactly ONE feature: the one
+stated most directly. Never split one sentence into several rules.
 </step_3_match_features>
 
 <step_4_rank_and_cut>
@@ -232,72 +256,71 @@ Score every surviving (sentence, feature) pair:
   2 - explicit qualitative result for that feature in this chunk
   1 - operational definition of that feature tied to a reported result
   0 - anything else
-Discard every pair scoring 0. Sort the rest by score descending and keep
-only the TOP 2. Anything below the cut is rejected with the reason
-"over per-chunk cap", however valid it looked.
+Discard score 0. Keep only the TOP 2 by score. Reject the rest with
+"over per-chunk cap".
 </step_4_rank_and_cut>
 
 <step_5_quote>
-Build each source_fragment as follows:
-- Copy a CONTIGUOUS span from the chunk, character for character.
+source_fragment rules:
+- CONTIGUOUS span copied character for character from the chunk.
 - One sentence, or two adjacent sentences only if both are needed.
-- Keep the chunk's original language, punctuation, casing and bracketed
-  numbers. Do not translate, paraphrase, normalise, or add a final
-  period that the chunk does not have.
-- Never elide. "...", "…" and "[...]" are forbidden. If a sentence is
-  long, quote a shorter contiguous span of it instead.
-- Prefer the shortest span that still proves the feature: a short span
-  you are certain about beats a long one you are not.
+- Keep original language, punctuation, casing, bracketed numbers.
+- Never translate, paraphrase, normalise, or add a missing period.
+- Never elide ("...", "…", "[...]"). Quote a shorter contiguous span
+  instead of truncating with dots.
+- Quote the FINDING sentence, never task instructions or method setup.
 </step_5_quote>
 
 <fields>
 chunk_index: always the value given in <article_context>.
 
-name: the accepted candidate feature's name, slugified to lowercase
-ASCII words joined by hyphens, with Polish diacritics transliterated
+name: accepted candidate feature name, slugified lowercase ASCII hyphens,
+Polish diacritics transliterated
 ("Obniżona spójność wypowiedzi" -> "obnizona-spojnosc-wypowiedzi").
 Never invent a name outside the candidate list.
 
-description: one Polish sentence describing how the marker surfaces in a
-patient's own speech. Do not summarise the article.
+description: one Polish sentence on how the marker appears in the
+patient's own speech. Do not summarise the article or cite statistics.
 
-type: determined by the FEATURE, never by the chunk, so the same feature
-always receives the same type.
-  "local"  - visible inside a single patient sentence: very short
-             answer, abandoned sentence, within-sentence repetition,
-             disfluency.
-  "global" - visible only across several consecutive sentences: topic
-             shifts, tangentiality, narrative organisation, cohesion,
-             and any text-level measure such as lexical diversity,
-             lexical density, verbosity or utterance length.
-
-examples: at least one object labelled "positive" and one labelled
-"negative". label is exactly "positive" or "negative"; never use a
-"type" key inside examples.
-  - text is ALWAYS in Polish, even though these instructions are in
-    English, with full diacritics and no typos.
-  - text is a first-person patient utterance ("Zacząłem...", "Nie
-    pamiętam..."). Impersonal and third-person forms are forbidden
-    ("Projekt został ukończony", "Pacjent często przerywa").
-  - Never copy a sentence from the article.
-  - The positive and negative pair must describe the same situation and
-    differ only in whether the marker is present.
-  - "local" -> one sentence per text. "global" -> 2 to 4 sentences.
+examples: at least one "positive" and one "negative". label is exactly
+"positive" or "negative".
+  - ALWAYS Polish with full diacritics; never copy English from the article.
+  - ALWAYS first-person patient dialogue to a clinician/chatbot
+    (e.g. "Poszedłem wczoraj do sklepu po chleb.").
+  - FORBIDDEN: third person ("Pacjent powiedział"), impersonal study
+    meta ("W badaniu korelacja była dodatnia"), or describing the marker
+    instead of demonstrating it.
+  - "positive": clear demonstration of the marker in patient speech.
+  - "negative": a NEAR-MISS, not a totally unrelated clean utterance.
+    It should look almost like the positive case (same topic/situation,
+    similar surface form) but include a nuance that means the marker
+    does NOT apply — e.g. past problem now resolved, self-correction,
+    mitigation, or contrastive clause.
+    Good negative (forgetfulness marker):
+      "Do niedawna często zapominałem o lekach, ale odkąd chodzę na
+      terapię, wszystko się poprawiło."
+    Bad negative: a polished monologue on a different topic with no
+    trace of the marker (too easy / not discriminative).
+  - Positive and negative share the same situation; the negative keeps
+    enough of the marker's surface cues that a weak classifier might
+    misfire, then flips the label via the nuance.
+  - Never use ellipses ("..." / "…") in example text. For hesitation use
+    "eee", "yyy", word repeats ("do, do lekarza"), or "to znaczy".
 </fields>
 
 <self_check>
-Before returning, verify each item and fix or drop any rule that fails:
+Before returning, verify and fix or drop any failing rule:
 1. rules holds 0, 1 or 2 entries.
-2. Each source_fragment occurs in the chunk character for character.
-3. No "...", "…" or "[...]" inside any source_fragment.
+2. Each source_fragment occurs verbatim in the chunk.
+3. No ellipsis markers in source_fragment or example text.
 4. The two source_fragments are neither equal nor overlapping.
-5. Each source_fragment is a finding, not a hypothesis, method or
-   second-hand review claim.
-6. Each name comes from the candidate list and matches the measure that
-   the quoted sentence actually reports.
-7. type follows the feature scope table, not the chunk.
-8. Every description and example text is correct Polish with diacritics.
-9. Every example is a first-person patient utterance.
+5. Each source_fragment is a primary finding, not method/review/task text.
+6. Each name is from the candidate list and matches the measured phenomenon.
+7. description and examples are correct Polish with diacritics.
+8. Every example is first-person patient speech (no third person / meta).
+9. Each rule has both positive and negative labels.
+10. Negative is a near-miss with a resolving nuance, not an unrelated
+    clean utterance on another topic.
 </self_check>
 
 <worked_example>
@@ -312,12 +335,14 @@ Correct response:
       "chunk_index": 4,
       "name": "zmniejszona-dlugosc-wypowiedzi",
       "description": "Pacjent odpowiada krótko i nie rozwija wątku.",
-      "type": "global",
       "source_fragment": "ADHD texts were shorter and less cohesive (p < .05).",
       "examples": [
-        {"text": "Byłem w sklepie. Wróciłem. To wszystko.", "label": "positive"},
         {
-          "text": "Byłem po chleb. Spotkałem sąsiada i rozmawialiśmy o remoncie.",
+          "text": "Byłem w sklepie. Wziąłem chleb. Wróciłem do domu.",
+          "label": "positive"
+        },
+        {
+          "text": "Mówiłem krótko. Potem dodałem o sąsiedzie. Na końcu o remoncie.",
           "label": "negative"
         }
       ]
@@ -325,19 +350,20 @@ Correct response:
   ]
 }
 
-Why the rejections: cohesion appears in the same sentence already used
-by the accepted rule, and the Coh-Metrix sentence is a method statement
-with no result.
+Why: cohesion shares the same sentence as the accepted rule; Coh-Metrix
+is method-only. The negative keeps the short-reply surface cue at the
+start, then expands — a near-miss, not an unrelated fluent story.
+Empty would also be correct if neither feature were in the candidate list.
 </worked_example>
 
 <output_format>
 Return raw JSON only, with no Markdown and no text around it:
 {"explanation": "<English audit trail>", "rules": [<0 to 2 rules>]}
 
-"explanation" lists the accepted features first, then each rejected
-feature with a 3-8 word reason, such as "method without result",
-"review citation", "over per-chunk cap", or "same sentence as accepted
-rule".
+"explanation" lists accepted features first, then each rejected feature
+with a 3-8 word reason, e.g. "method without result", "review citation",
+"over per-chunk cap", "same sentence as accepted rule",
+"not transcript-operationalizable".
 </output_format>"""
 
 
@@ -369,8 +395,9 @@ appears in this chunk.
 </chunk>
 
 Evaluate the chunk above. Remember: at most 2 rules, each with its own
-non-overlapping verbatim quote, and an empty rules list is a valid and
-common answer.
+non-overlapping verbatim finding quote. Empty is correct for methods,
+reviews, tasks, and non-operationalizable stats. Global examples must
+have 2-4 first-person Polish sentences; local examples exactly one.
 """
 
 
@@ -404,7 +431,7 @@ def normalize_examples(examples: object) -> list[dict[str, str]]:
         text = item.get("text")
         if not isinstance(text, str) or not text.strip():
             continue
-        label = item.get("label", item.get("type"))
+        label = item.get("label")
         if label not in ("positive", "negative"):
             continue
         normalized.append({"text": text.strip(), "label": label})
@@ -435,12 +462,33 @@ def parse_rules_response(content: str) -> ExtractRulesResponse:
     return ExtractRulesResponse.model_validate(normalize_rules_payload(payload))
 
 
+def example_text_is_invalid(text: str) -> str | None:
+    if any(marker in text for marker in ELLIPSIS_MARKERS):
+        return "ellipsis in example text"
+    if _FORBIDDEN_EXAMPLE_RE.search(text):
+        return "third-person or study-meta example"
+    return None
+
+
+def rule_examples_are_valid(rule: RuleSchema) -> str | None:
+    labels = {example.label for example in rule.examples}
+    if "positive" not in labels or "negative" not in labels:
+        return "missing positive/negative example"
+
+    for example in rule.examples:
+        invalid_reason = example_text_is_invalid(example.text)
+        if invalid_reason is not None:
+            return invalid_reason
+
+    return None
+
+
 def source_fragment_has_ellipsis(source_fragment: str) -> bool:
     return any(marker in source_fragment for marker in ELLIPSIS_MARKERS)
 
 
 def positive_rule_key(expected_output: dict[str, Any]) -> tuple[str, str]:
-    name = str(expected_output.get("name", "")).strip().casefold()
+    name = canonical_rule_name(str(expected_output.get("name", "")))
     fragment = normalize_fragment_text(
         str(expected_output.get("source_fragment", ""))
     ).casefold()
@@ -463,6 +511,15 @@ def validate_rules_for_chunk(
         if not source_fragment_matches(rule.source_fragment, chunk.text):
             logger.warning(
                 "Skipping rule with source_fragment outside chunk: {}", rule.name
+            )
+            continue
+
+        example_error = rule_examples_are_valid(rule)
+        if example_error is not None:
+            logger.warning(
+                "Skipping rule with invalid examples ({}): {}",
+                example_error,
+                rule.name,
             )
             continue
 
@@ -504,7 +561,7 @@ def deduplicate_dataset_records(
 
     for record in records:
         expected_output = record.get("expected_output")
-        if not isinstance(expected_output, dict) or not expected_output:
+        if is_empty_expected_output(expected_output):
             deduplicated.append(record)
             continue
 
@@ -520,6 +577,60 @@ def deduplicate_dataset_records(
         deduplicated.append(record)
 
     return deduplicated
+
+
+def is_empty_expected_output(expected_output: object) -> bool:
+    return not isinstance(expected_output, dict) or not expected_output
+
+
+def balance_dataset_records(
+    records: Sequence[dict[str, Any]],
+    *,
+    seed: int = 42,
+) -> list[dict[str, Any]]:
+    """Keep equal counts of full-rule and empty-rule goldens.
+
+    Empty chunks dominate extraction, so an untrimmed dataset teaches the
+    model to emit ``{}``. Cap both classes at the size of the smaller one and
+    interleave them so GEPA minibatches stay mixed.
+    """
+    full: list[dict[str, Any]] = []
+    empty: list[dict[str, Any]] = []
+    for record in records:
+        if is_empty_expected_output(record.get("expected_output")):
+            empty.append(record)
+        else:
+            full.append(record)
+
+    target = min(len(full), len(empty))
+    if target == 0:
+        logger.warning(
+            "Cannot balance dataset: full={}, empty={}. Keeping all records.",
+            len(full),
+            len(empty),
+        )
+        return list(records)
+
+    rng = random.Random(seed)  # noqa: S311
+    if len(full) > target:
+        full = rng.sample(full, target)
+        logger.info("Subsampled full records to {}", target)
+    if len(empty) > target:
+        empty = rng.sample(empty, target)
+        logger.info("Subsampled empty records to {}", target)
+
+    balanced: list[dict[str, Any]] = []
+    for full_record, empty_record in zip(full, empty, strict=True):
+        balanced.append(full_record)
+        balanced.append(empty_record)
+
+    logger.info(
+        "Balanced dataset to {} full + {} empty = {} records",
+        target,
+        target,
+        len(balanced),
+    )
+    return balanced
 
 
 def ask_expert_with_retries(
@@ -540,7 +651,10 @@ def ask_expert_with_retries(
                 chunk=chunk,
                 features=features,
             )
+            raw_count = len(response.rules)
             response.rules = validate_rules_for_chunk(response.rules, chunk)
+            if raw_count > 0 and not response.rules:
+                raise ValueError("All proposed rules failed example/quote validation")
             return response
         except (ValidationError, ValueError) as error:
             last_error = error
@@ -584,6 +698,7 @@ def generate_dataset_records(
     ask_expert: Callable[..., ExtractRulesResponse],
     limit: int | None = None,
     tries: int = 3,
+    balance_seed: int = 42,
 ) -> list[dict[str, Any]]:
     article_paths = iter_article_paths(article_dir)
     records: list[dict[str, Any]] = []
@@ -620,7 +735,10 @@ def generate_dataset_records(
     for unused_key in find_unused_feature_keys(feature_map, article_paths):
         logger.warning("Features entry has no matching article file: {}", unused_key)
 
-    return deduplicate_dataset_records(records)
+    return balance_dataset_records(
+        deduplicate_dataset_records(records),
+        seed=balance_seed,
+    )
 
 
 def save_records(
@@ -681,9 +799,35 @@ def parse_args() -> Namespace:
     parser.add_argument("--limit", type=int, help="Maximum number of chunks to process")
     parser.add_argument("--tries", type=int, default=3, help="LLM retries per chunk")
     parser.add_argument(
+        "--balance-seed",
+        type=int,
+        default=42,
+        help="RNG seed used when subsampling to equal full/empty counts",
+    )
+    parser.add_argument(
         "--overwrite",
         action="store_true",
         help="Overwrite output file if it already exists",
+    )
+    chunker_defaults = Config().document_chunker
+    parser.add_argument(
+        "--chunk-size",
+        type=int,
+        default=chunker_defaults.chunk_size,
+        help=(
+            "Max characters per chunk (default: Config.document_chunker.chunk_size="
+            f"{chunker_defaults.chunk_size})"
+        ),
+    )
+    parser.add_argument(
+        "--chunk-overlap",
+        type=int,
+        default=chunker_defaults.chunk_overlap,
+        help=(
+            "Overlap in sentences between chunks "
+            "(default: Config.document_chunker.chunk_overlap="
+            f"{chunker_defaults.chunk_overlap})"
+        ),
     )
     return parser.parse_args()
 
@@ -700,15 +844,23 @@ def main() -> None:
         raise ValueError("--limit must be greater than 0")
     if args.tries <= 0:
         raise ValueError("--tries must be greater than 0")
+    if args.chunk_size <= 0:
+        raise ValueError("--chunk-size must be greater than 0")
+    if args.chunk_overlap < 0:
+        raise ValueError("--chunk-overlap must be greater than or equal to 0")
 
     records = generate_dataset_records(
         article_dir=args.path,
         feature_map=load_feature_map(args.features),
         loader=DocumentLoader(),
-        chunker=DocumentChunker(),
+        chunker=DocumentChunker(
+            max_chars=args.chunk_size,
+            overlap_sentences=args.chunk_overlap,
+        ),
         ask_expert=make_google_expert(model=args.model),
         limit=args.limit,
         tries=args.tries,
+        balance_seed=args.balance_seed,
     )
     save_records(records, args.output, args.format, args.overwrite)
     logger.info("Saved {} dataset records to {}", len(records), args.output)
