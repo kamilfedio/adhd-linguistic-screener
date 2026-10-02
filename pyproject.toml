@@ -110,6 +110,7 @@ script = "adhd_screener.clients.llm"
 [tool.poe.tasks.pipeline_extract]
 args=[
     {name="path", required=true},
+    {name="output"},
 ]
 script = "adhd_screener.pipelines.extract"
 
