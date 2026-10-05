@@ -12,15 +12,23 @@ from dotenv import load_dotenv
 
 from adhd_screener.schemas import ExtractRulesResponse
 
-load_dotenv()
-
 _DEFAULT_EVAL_MODEL = "gpt-4o-mini"
 
-_EVAL_MODEL = OpenAIModel(
-    model=os.getenv("DEEPEVAL_EVAL_MODEL", _DEFAULT_EVAL_MODEL),
-    api_key=os.getenv("OPENAI_API_KEY"),
-    temperature=0.0,
-)
+_eval_model: OpenAIModel | None = None
+_single_turn_trace_metrics: list[Any] | None = None
+
+
+def get_eval_model() -> OpenAIModel:
+    global _eval_model
+    if _eval_model is None:
+        load_dotenv()
+        _eval_model = OpenAIModel(
+            model=os.getenv("DEEPEVAL_EVAL_MODEL", _DEFAULT_EVAL_MODEL),
+            api_key=os.getenv("OPENAI_API_KEY"),
+            temperature=0.0,
+        )
+    return _eval_model
+
 
 _EXTRACT_RULES_EVALUATION_STEPS = [
     (
@@ -71,4 +79,8 @@ def make_extract_metrics(model: DeepEvalBaseLLM) -> list[Any]:
     ]
 
 
-SINGLE_TURN_TRACE_METRICS = make_extract_metrics(_EVAL_MODEL)
+def get_single_turn_trace_metrics() -> list[Any]:
+    global _single_turn_trace_metrics
+    if _single_turn_trace_metrics is None:
+        _single_turn_trace_metrics = make_extract_metrics(get_eval_model())
+    return _single_turn_trace_metrics

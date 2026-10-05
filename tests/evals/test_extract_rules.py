@@ -5,7 +5,7 @@ import pytest
 from deepeval import assert_test
 from deepeval.dataset import EvaluationDataset, Golden
 from extract_app import run_traced_extract_rules
-from metrics import SINGLE_TURN_TRACE_METRICS
+from metrics import get_single_turn_trace_metrics
 
 DATASET_PATH = (
     Path(__file__).resolve().parents[2]
@@ -62,7 +62,8 @@ def _golden_id(golden: Golden) -> str:
     return f"{kind}-{abs(hash(golden.input)) % 10_000:04d}"
 
 
+@pytest.mark.deepeval
 @pytest.mark.parametrize("golden", dataset.goldens, ids=_golden_id)
 def test_extract_rules_tracing(golden: Golden) -> None:
     run_traced_extract_rules(golden.input)
-    assert_test(golden=golden, metrics=SINGLE_TURN_TRACE_METRICS)
+    assert_test(golden=golden, metrics=get_single_turn_trace_metrics())

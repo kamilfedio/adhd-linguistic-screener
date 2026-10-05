@@ -78,6 +78,7 @@ markers = [
     "slow: tests that are expected to take more than a few seconds",
     "embeddings: tests for embedding clients, vector shape, and similarity semantics",
     "llm: tests requiring a local LLM runtime such as Ollama",
+    "deepeval: LLM-as-judge evals via DeepEval (requires OPENAI_API_KEY)",
 ]
 
 [tool.poe]
