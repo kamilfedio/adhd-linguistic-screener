@@ -1,19 +1,11 @@
-"""Scaffold metrics for extract_rules evals.
-
-Keep this module thin. Future improvements (deterministic source grounding,
-reference-rule match, expected_output shaped as ExtractRulesResponse) should
-land here as separate metric factories — not inside the GEval criteria below.
-"""
-
 import os
 from typing import Any
 
-# Keep judge calls resilient under concurrent eval runs.
 os.environ.setdefault("DEEPEVAL_PER_ATTEMPT_TIMEOUT_SECONDS_OVERRIDE", "300")
 os.environ.setdefault("DEEPEVAL_PER_TASK_TIMEOUT_SECONDS_OVERRIDE", "600")
 
 from deepeval.metrics import GEval, JsonCorrectnessMetric
-from deepeval.models import GeminiModel
+from deepeval.models import OpenAIModel
 from deepeval.models.base_model import DeepEvalBaseLLM
 from deepeval.test_case import SingleTurnParams
 from dotenv import load_dotenv
@@ -22,9 +14,11 @@ from adhd_screener.schemas import ExtractRulesResponse
 
 load_dotenv()
 
-_EVAL_MODEL = GeminiModel(
-    model="gemini-3.8-flash",
-    api_key=os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"),
+_DEFAULT_EVAL_MODEL = "gpt-4o-mini"
+
+_EVAL_MODEL = OpenAIModel(
+    model=os.getenv("DEEPEVAL_EVAL_MODEL", _DEFAULT_EVAL_MODEL),
+    api_key=os.getenv("OPENAI_API_KEY"),
     temperature=0.0,
 )
 
@@ -49,7 +43,6 @@ _EXTRACT_RULES_EVALUATION_STEPS = [
 
 
 def make_extract_rules_correctness(model: DeepEvalBaseLLM) -> GEval:
-    """Semantic correctness of extracted ADHD linguistic rules (LLM-as-judge)."""
     return GEval(
         name="Extract Rules Correctness",
         evaluation_steps=_EXTRACT_RULES_EVALUATION_STEPS,
@@ -64,9 +57,7 @@ def make_extract_rules_correctness(model: DeepEvalBaseLLM) -> GEval:
 
 
 def make_extract_json_correctness(model: DeepEvalBaseLLM) -> JsonCorrectnessMetric:
-    """Schema gate for ExtractRulesResponse."""
     return JsonCorrectnessMetric(
-        # deepeval annotates expected_schema as an instance, but expects a class.
         expected_schema=ExtractRulesResponse,  # pyright: ignore[reportArgumentType]
         model=model,
         threshold=0.5,
@@ -74,10 +65,6 @@ def make_extract_json_correctness(model: DeepEvalBaseLLM) -> JsonCorrectnessMetr
 
 
 def make_extract_metrics(model: DeepEvalBaseLLM) -> list[Any]:
-    """Shared metric list for evals and GEPA.
-
-    GEPA may omit JsonCorrectness to cut judge calls.
-    """
     return [
         make_extract_rules_correctness(model),
         make_extract_json_correctness(model),

@@ -1,8 +1,3 @@
-"""Traced single-chunk extract entry point for DeepEval evals.
-
-Scaffold only — future evals may pass existing_rules / multi-chunk context.
-"""
-
 import os
 from pathlib import Path
 

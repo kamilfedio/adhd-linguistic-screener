@@ -1,32 +1,25 @@
 import asyncio
-import importlib.util
 import json
 import os
 import re
 import sys
 from argparse import ArgumentParser
 from pathlib import Path
-from threading import Lock
-from typing import Any
+from typing import Any, Literal
 
 os.environ.setdefault("DEEPEVAL_PER_ATTEMPT_TIMEOUT_SECONDS_OVERRIDE", "300")
 os.environ.setdefault("DEEPEVAL_PER_TASK_TIMEOUT_SECONDS_OVERRIDE", "600")
 
-import deepeval.optimizer.rewriter.rewriter as rewriter_mod
-import deepeval.optimizer.rewriter.schema as rewriter_schema_mod
 from deepeval.dataset import EvaluationDataset, Golden
 from deepeval.evaluate.configs import AsyncConfig
-from deepeval.models import GeminiModel
+from deepeval.models import OpenAIModel
 from deepeval.optimizer import PromptOptimizer
 from deepeval.optimizer.algorithms import GEPA
-from deepeval.optimizer.rewriter.rewriter import Rewriter
-from deepeval.optimizer.scorer.scorer import Scorer
 from deepeval.prompt import Prompt
 from dotenv import load_dotenv
-from pydantic import BaseModel
 
 from adhd_screener.clients import LLMClient
-from adhd_screener.pipelines.extract import build_extract_chunk_prompt
+from adhd_screener.pipelines.extract import RuleSummary, build_extract_chunk_prompt
 from adhd_screener.pipelines.utils import extract_json_content
 from adhd_screener.services import DocumentChunk
 
@@ -35,128 +28,63 @@ _EVALS_DIR = _REPO_ROOT / "tests" / "evals"
 if str(_EVALS_DIR) not in sys.path:
     sys.path.insert(0, str(_EVALS_DIR))
 
-_metrics_spec = importlib.util.spec_from_file_location(
-    "extract_eval_metrics",
-    _EVALS_DIR / "metrics.py",
-)
-if _metrics_spec is None or _metrics_spec.loader is None:
-    raise ImportError(f"Cannot load metrics from {_EVALS_DIR / 'metrics.py'}")
-_metrics_mod = importlib.util.module_from_spec(_metrics_spec)
-_metrics_spec.loader.exec_module(_metrics_mod)
-make_extract_rules_correctness = _metrics_mod.make_extract_rules_correctness
+from metrics import make_extract_rules_correctness  # noqa: E402
 
+_DEFAULT_JUDGE_MODEL = "gpt-4o-mini"
+_DEFAULT_DATASET = _REPO_ROOT / "data" / "datasets" / "extract" / "golden_dataset.jsonl"
 _PLACEHOLDER_RE = re.compile(r"\{\{\s*input\s*\}\}|\{input\}")
-_llm: LLMClient | None = None
-_cache: dict[tuple[str, str], str] = {}
-_lock = Lock()
+
+SplitFilter = Literal["train", "holdout", "all"]
 
 
-def _patch_deepeval() -> None:
-    def _accrue_tokens(
-        self: Any, input_tokens: int | None, output_tokens: int | None
-    ) -> None:
-        if input_tokens is not None:
-            current = getattr(self, "input_tokens", None) or 0
-            self.input_tokens = current + input_tokens
-        if output_tokens is not None:
-            current = getattr(self, "output_tokens", None) or 0
-            self.output_tokens = current + output_tokens
+def _normalize_existing_rules(raw: object) -> list[RuleSummary]:
+    if not isinstance(raw, list):
+        return []
 
-    for cls in (Scorer, Rewriter):
-        if not hasattr(cls, "_accrue_tokens"):
-            cls._accrue_tokens = _accrue_tokens  # type: ignore[attr-defined]
-
-    if getattr(rewriter_schema_mod, "_adhd_screener_schema_patch", False):
-        return
-
-    class GeminiCompatibleRewriterSchema(BaseModel):
-        thought_process: str
-        revised_prompt: str
-
-    rewriter_schema_mod.RewriterSchema = GeminiCompatibleRewriterSchema  # type: ignore[attr-defined]
-    rewriter_mod.RewriterSchema = GeminiCompatibleRewriterSchema  # type: ignore[attr-defined]
-    rewriter_schema_mod._adhd_screener_schema_patch = True  # type: ignore[attr-defined]
+    rules: list[RuleSummary] = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        name = item.get("name")
+        description = item.get("description")
+        if isinstance(name, str) and isinstance(description, str):
+            rules.append({"name": name, "description": description})
+    return rules
 
 
-def _patch_minibatch_logging() -> None:
-    """Log the real GEPA gate: child_mb vs parent_mb on the same minibatch.
+def _serialize_expected_output(expected: object) -> str | None:
+    if expected is None:
+        return None
+    if isinstance(expected, str):
+        return expected
+    return json.dumps(expected, ensure_ascii=False)
 
-    The GEPA summary table sets Before=parent pareto aggregate and After=child
-    minibatch score, so its delta is not the acceptance criterion.
+
+def _load_dataset(
+    path: Path,
+    *,
+    split: SplitFilter = "train",
+) -> EvaluationDataset:
+    """Load goldens exported by ``tools.extract_data_preparation export``.
+
+    Expected record shape::
+
+        {
+          "input": <chunk text>,
+          "existing_rules": [{"name": ..., "description": ...}, ...],
+          "expected_output": ExtractRulesResponse,
+          "article_id": ...,
+          "chunk_index": ...,
+          "split": "train" | "holdout"
+        }
     """
-    if getattr(Scorer, "_adhd_screener_minibatch_log", False):
-        return
-
-    original_pareto = Scorer.score_pareto
-    original_minibatch = Scorer.score_minibatch
-    original_a_pareto = Scorer.a_score_pareto
-    original_a_minibatch = Scorer.a_score_minibatch
-    scored_on_pareto: set[str] = set()
-    pending_parent: list[tuple[str, float]] = []
-    explained_skip = False
-
-    def _log(config_id: str, score: float) -> None:
-        nonlocal explained_skip
-        is_child = config_id not in scored_on_pareto
-
-        if is_child and pending_parent:
-            parent_id, parent_score = pending_parent.pop()
-            delta = score - parent_score
-            gate = "beats parent" if score > parent_score else "SKIPPED"
-            print(  # noqa: T201
-                f"[minibatch] parent {parent_id[:8]}={parent_score:.4f} "
-                f"child {config_id[:8]}={score:.4f} "
-                f"delta={delta:+.4f} -> {gate}"
-            )
-            if gate == "SKIPPED" and not explained_skip:
-                explained_skip = True
-                print(  # noqa: T201
-                    "[note] GEPA table Before/After mixes parent pareto "
-                    "aggregate with child minibatch — trust [minibatch] above."
-                )
-        else:
-            pending_parent.clear()
-            pending_parent.append((config_id, score))
-
-    def score_pareto(self: Any, prompt_configuration: Any, d_pareto: Any):
-        scores = original_pareto(self, prompt_configuration, d_pareto)
-        scored_on_pareto.add(prompt_configuration.id)
-        return scores
-
-    def score_minibatch(self: Any, prompt_configuration: Any, minibatch: Any) -> float:
-        score = original_minibatch(self, prompt_configuration, minibatch)
-        _log(prompt_configuration.id, score)
-        return score
-
-    async def a_score_pareto(self: Any, prompt_configuration: Any, d_pareto: Any):
-        scores = await original_a_pareto(self, prompt_configuration, d_pareto)
-        scored_on_pareto.add(prompt_configuration.id)
-        return scores
-
-    async def a_score_minibatch(
-        self: Any, prompt_configuration: Any, minibatch: Any
-    ) -> float:
-        score = await original_a_minibatch(self, prompt_configuration, minibatch)
-        _log(prompt_configuration.id, score)
-        return score
-
-    Scorer.score_pareto = score_pareto  # type: ignore[method-assign]
-    Scorer.score_minibatch = score_minibatch  # type: ignore[method-assign]
-    Scorer.a_score_pareto = a_score_pareto  # type: ignore[method-assign]
-    Scorer.a_score_minibatch = a_score_minibatch  # type: ignore[method-assign]
-    Scorer._adhd_screener_minibatch_log = True  # type: ignore[attr-defined]
-
-
-def _build_metrics(model: GeminiModel) -> list[Any]:
-    # JsonCorrectness stays in tests/evals; skip it here to cut Gemini calls.
-    return [make_extract_rules_correctness(model)]
-
-
-def _load_dataset(path: Path) -> EvaluationDataset:
     if not path.exists():
         raise FileNotFoundError(f"Dataset file not found: {path}")
 
     dataset = EvaluationDataset()
+    kept = 0
+    skipped_split = 0
+
     with path.open(encoding="utf-8") as file:
         for line_number, line in enumerate(file, start=1):
             if not line.strip():
@@ -168,72 +96,131 @@ def _load_dataset(path: Path) -> EvaluationDataset:
                     f"Invalid JSON on line {line_number} in {path}"
                 ) from error
 
-            expected = record.get("expected_output")
-            if expected is not None and not isinstance(expected, str):
-                expected = json.dumps(expected, ensure_ascii=False)
+            if not isinstance(record, dict) or "input" not in record:
+                raise ValueError(
+                    f"Invalid golden record on line {line_number} in {path}: "
+                    "expected object with 'input'"
+                )
+
+            record_split = record.get("split")
+            if split != "all" and record_split != split:
+                skipped_split += 1
+                continue
+
+            existing_rules = _normalize_existing_rules(record.get("existing_rules"))
+            chunk_index = record.get("chunk_index")
+            if not isinstance(chunk_index, int):
+                chunk_index = 0
+
+            metadata: dict[str, Any] = {
+                "existing_rules": existing_rules,
+                "chunk_index": chunk_index,
+                "article_id": record.get("article_id"),
+                "article_file": record.get("article_file"),
+                "split": record_split,
+            }
 
             dataset.add_golden(
                 Golden(
                     input=record["input"],
-                    expected_output=expected,
+                    expected_output=_serialize_expected_output(
+                        record.get("expected_output")
+                    ),
+                    additional_metadata=metadata,
                     multimodal=False,
                 )
             )
+            kept += 1
+
+    if kept == 0:
+        raise ValueError(
+            f"No goldens loaded from {path} with split={split!r} "
+            f"(skipped_split={skipped_split}). Re-export or pass --split all."
+        )
+
+    print(  # noqa: T201
+        f"Loaded {kept} goldens from {path} "
+        f"(split={split}, skipped_other_split={skipped_split})"
+    )
     return dataset
 
 
-def _get_llm() -> LLMClient:
-    global _llm
-    with _lock:
-        if _llm is None:
-            _llm = LLMClient()
-        return _llm
+def _existing_rules_from_golden(golden: Golden) -> list[RuleSummary]:
+    metadata = golden.additional_metadata or {}
+    return _normalize_existing_rules(metadata.get("existing_rules"))
 
 
-def _ask(system_prompt: str, chunk: str, max_tokens: int) -> str:
-    key = (system_prompt, chunk)
-    with _lock:
-        cached = _cache.get(key)
-    if cached is not None:
-        return cached
-
-    content = extract_json_content(
-        _get_llm().ask(
-            prompt=build_extract_chunk_prompt(
-                DocumentChunk(
-                    index=0,
-                    text=chunk,
-                    start_char=0,
-                    end_char=len(chunk),
-                    sentence_count=1,
-                ),
-                rules=[],
-            ),
-            system_prompt=system_prompt,
-            temperature=0.0,
-            max_completion_tokens=max_tokens,
-            disable_thinking=False,
-        )
-    )
-    with _lock:
-        _cache[key] = content
-    return content
+def _chunk_index_from_golden(golden: Golden) -> int:
+    metadata = golden.additional_metadata or {}
+    chunk_index = metadata.get("chunk_index")
+    return chunk_index if isinstance(chunk_index, int) else 0
 
 
 def _model_callback(max_tokens: int):
+    llm = LLMClient()
+
     async def callback(prompt: Prompt, golden: Golden) -> str:
         system = _PLACEHOLDER_RE.sub("", prompt.text_template or "").strip()
-        return await asyncio.to_thread(_ask, system, golden.input, max_tokens)
+        chunk = DocumentChunk(
+            index=_chunk_index_from_golden(golden),
+            text=golden.input,
+            start_char=0,
+            end_char=len(golden.input),
+            sentence_count=1,
+        )
+        existing_rules = _existing_rules_from_golden(golden)
+        return await asyncio.to_thread(
+            lambda: extract_json_content(
+                llm.ask(
+                    prompt=build_extract_chunk_prompt(chunk, existing_rules),
+                    system_prompt=system,
+                    temperature=0.0,
+                    max_completion_tokens=max_tokens,
+                    disable_thinking=False,
+                )
+            )
+        )
 
     return callback
 
 
 def main() -> None:
     load_dotenv()
-    parser = ArgumentParser("Prompt optimization")
-    parser.add_argument("--path", type=Path, required=True)
-    parser.add_argument("--prompt_path", type=Path, required=True)
+    parser = ArgumentParser(
+        "Prompt optimization against exported extract goldens (GEPA)"
+    )
+    parser.add_argument(
+        "--path",
+        type=Path,
+        default=_DEFAULT_DATASET,
+        help=(
+            f"JSONL from extract_data_preparation export (default: {_DEFAULT_DATASET})"
+        ),
+    )
+    parser.add_argument(
+        "--prompt_path",
+        type=Path,
+        default=_REPO_ROOT / "prompts" / "extract_rules.txt",
+        help="System prompt to optimize",
+    )
     parser.add_argument("--output", type=Path, default=None)
+    parser.add_argument(
+        "--split",
+        choices=["train", "holdout", "all"],
+        default="train",
+        help=(
+            "Which document split to optimize on "
+            "(default: train; holdout is reserved for later eval)"
+        ),
+    )
+    parser.add_argument(
+        "--model",
+        default=_DEFAULT_JUDGE_MODEL,
+        help=(
+            "OpenAI model for GEPA judge / rewrite / mutation "
+            f"(default: {_DEFAULT_JUDGE_MODEL})"
+        ),
+    )
     parser.add_argument("--iterations", type=int, default=20)
     parser.add_argument("--minibatch_size", type=int, default=4)
     parser.add_argument("--pareto_size", type=int, default=8)
@@ -243,31 +230,30 @@ def main() -> None:
     parser.add_argument("--random_seed", type=int, default=7)
     args = parser.parse_args()
 
-    _patch_deepeval()
-    _patch_minibatch_logging()
-
     if not args.prompt_path.exists():
         raise FileNotFoundError(f"Prompt file not found: {args.prompt_path}")
 
     prompt = Prompt(text_template=args.prompt_path.read_text(encoding="utf-8"))
-    dataset = _load_dataset(args.path)
-    model = GeminiModel(
-        model="gemini-3.8-flash",
-        api_key=os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"),
+    dataset = _load_dataset(args.path, split=args.split)
+    model = OpenAIModel(
+        model=args.model,
+        api_key=os.getenv("OPENAI_API_KEY"),
         temperature=0.0,
     )
 
     print(f"\nLoaded prompt from {args.prompt_path}")  # noqa: T201
     print(  # noqa: T201
-        f"Goldens={len(dataset.goldens)} iterations={args.iterations} "
+        f"Judge model={args.model} Goldens={len(dataset.goldens)} "
+        f"split={args.split} iterations={args.iterations} "
         f"minibatch={args.minibatch_size} pareto={args.pareto_size} "
         f"patience={args.patience} seed={args.random_seed} "
-        f"max_tokens={args.max_completion_tokens} concurrent={args.max_concurrent}"
+        f"max_tokens={args.max_completion_tokens} "
+        f"concurrent={args.max_concurrent}"
     )
     print(prompt)  # noqa: T201
 
     optimizer = PromptOptimizer(
-        metrics=_build_metrics(model),
+        metrics=[make_extract_rules_correctness(model)],
         model_callback=_model_callback(  # pyright: ignore[reportArgumentType]
             args.max_completion_tokens
         ),
