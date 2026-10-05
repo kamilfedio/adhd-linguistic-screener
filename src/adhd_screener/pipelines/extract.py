@@ -382,7 +382,7 @@ class DeduplicationStep:
         similarity_hard_threshold: float = 0.95,
         temperature: float = 0.0,
         max_completion_tokens: int = 1024,
-        disable_thinking: bool = True,
+        disable_thinking: bool = False,
     ) -> None:
         self._llm = llm
         self._embedding_client = embedding_client
@@ -680,6 +680,7 @@ if __name__ == "__main__":
         similarity_hard_threshold=0.95,
         similarity_threshold=0.8,
         temperature=0.0,
+        disable_thinking=config.extract_rules_step.disable_thinking,
     )
 
     pipeline = Pipeline(

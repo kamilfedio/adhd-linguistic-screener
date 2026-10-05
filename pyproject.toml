@@ -20,6 +20,7 @@ dependencies = [
     "python-dotenv>=1.2.2",
     "qdrant-client>=1.19.0",
     "sentence-transformers>=5.7.0",
+    "streamlit>=1.65.0",
     "torchvision>=0.28.0",
     "transformers>=5.15.0",
 ]
@@ -121,3 +122,6 @@ args=[
     {name="output", default="./data/datasets/extract"},
 ]
 cmd = "python -m tools.extract_data_preparation --path \"${path}\" --output \"${output}\""
+
+[tool.poe.tasks.ui]
+cmd = "streamlit run src/adhd_screener/ui/app.py"
