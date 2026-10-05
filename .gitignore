@@ -30,3 +30,7 @@ logs/
 prototyp/
 coverage.xml
 .coverage
+
+skills-lock.json
+.deepeval/
+.cursor/
