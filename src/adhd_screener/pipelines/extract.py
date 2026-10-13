@@ -56,7 +56,6 @@ class ExtractionContext:
 
 
 class FlashcardPipeline:
-
     def __init__(
         self,
         llm: SupportsLLMAsk,
