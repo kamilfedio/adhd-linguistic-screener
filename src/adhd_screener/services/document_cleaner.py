@@ -1,3 +1,4 @@
+import html
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -31,6 +32,13 @@ DEFAULT_BOILERPLATE_LINES = frozenset(
 )
 
 
+FIGURE_CAPTION_PATTERN = re.compile(r"^(?:fig|figure)\.?\s*\d+[.:]\s", re.IGNORECASE)
+FIGURE_LINK_PATTERN = re.compile(
+    r"\[?https?://\S+\.g\d{3}\]?(?:\(https?://\S+\.g\d{3}\))?"
+)
+FIGURE_DOI_SUFFIX_PATTERN = re.compile(r"\s*https?://\S+\.g\d{3}$")
+
+
 def normalize_fragment_text(text: str) -> str:
     normalized = unicodedata.normalize("NFKC", text)
     return re.sub(r"\s+", " ", normalized).strip()
@@ -46,6 +54,7 @@ class DocumentCleaner:
 
     def clean(self, markdown: str) -> str:
         text = markdown.replace("\r\n", "\n").replace("\r", "\n")
+        text = html.unescape(text)
         text = self._normalize_ligature_artifacts(text)
         lines = self._remove_formula_blocks(text.split("\n"))
         lines = self._remove_boilerplate_sections(lines)
@@ -55,6 +64,8 @@ class DocumentCleaner:
             cleaned_line = self._clean_line(line)
             if cleaned_line is not None:
                 cleaned_lines.append(cleaned_line)
+
+        cleaned_lines = self._remove_figure_captions(cleaned_lines)
 
         text = "\n".join(cleaned_lines)
         text = self._normalize_ligature_artifacts(text)
@@ -100,6 +111,55 @@ class DocumentCleaner:
                 kept_lines.append(line)
 
         return kept_lines
+
+    def _remove_figure_captions(self, lines: list[str]) -> list[str]:
+        kept_lines: list[str] = []
+        removed_caption = False
+
+        for line in lines:
+            stripped = line.strip()
+
+            if FIGURE_CAPTION_PATTERN.match(stripped) or FIGURE_LINK_PATTERN.fullmatch(
+                stripped
+            ):
+                removed_caption = True
+                continue
+
+            if not stripped:
+                kept_lines.append(line)
+                continue
+
+            line = FIGURE_DOI_SUFFIX_PATTERN.sub("", line)
+
+            if removed_caption and self._continues_paragraph(kept_lines, stripped):
+                while not kept_lines[-1].strip():
+                    kept_lines.pop()
+                kept_lines[-1] = f"{kept_lines[-1].rstrip()} {line.strip()}"
+            else:
+                kept_lines.append(line)
+
+            removed_caption = False
+
+        return kept_lines
+
+    def _continues_paragraph(self, kept_lines: list[str], next_line: str) -> bool:
+        previous = next(
+            (line.strip() for line in reversed(kept_lines) if line.strip()), ""
+        )
+        return (
+            self._is_prose(previous)
+            and self._is_prose(next_line)
+            and re.search(r"[.!?:][)\"']?$", previous) is None
+            and not next_line[0].isupper()
+        )
+
+    def _is_prose(self, line: str) -> bool:
+        return (
+            bool(line)
+            and self._parse_heading(line) is None
+            and not line.startswith("|")
+            and re.fullmatch(r"\[.+\]\(.+\)", line) is None
+        )
 
     def _clean_line(self, line: str) -> str | None:
         stripped = line.strip()
