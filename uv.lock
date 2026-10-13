@@ -41,7 +41,6 @@ dependencies = [
     { name = "loguru" },
     { name = "mlx-lm" },
     { name = "openai" },
-    { name = "plotly" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "python-dotenv" },
@@ -59,6 +58,7 @@ notebooks = [
     { name = "marimo" },
     { name = "matplotlib" },
     { name = "pandas" },
+    { name = "plotly" },
 ]
 
 [package.dev-dependencies]
@@ -89,7 +89,7 @@ requires-dist = [
     { name = "mlx-lm", specifier = ">=0.31.3" },
     { name = "openai", specifier = ">=3.10.0" },
     { name = "pandas", marker = "extra == 'notebooks'" },
-    { name = "plotly", specifier = ">=7.1.0" },
+    { name = "plotly", marker = "extra == 'notebooks'", specifier = ">=7.1.0" },
     { name = "pydantic", specifier = ">=2.13.4" },
     { name = "pydantic-settings", specifier = ">=2.15.0" },
     { name = "python-dotenv", specifier = ">=1.2.2" },
