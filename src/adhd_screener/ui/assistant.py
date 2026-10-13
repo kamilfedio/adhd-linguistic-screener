@@ -6,56 +6,12 @@ from loguru import logger
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from adhd_screener.clients.llm import CompletionError
-from adhd_screener.pipelines.utils import SupportsLLMAsk, extract_json_content
-from adhd_screener.ui.rules import Proposal, StudioRule, unique_rule_id
-
-SYSTEM_PROMPT = """\
-Jesteś asystentem, który pomaga psychiatrze doprecyzować regułę językową \
-wykrywającą korelaty ADHD w transkrypcji rozmowy.
-Dostajesz regułę (opis, fragment źródła, ponumerowane przykłady) i prośbę o zmianę.
-Zasady:
-- Opieraj się wyłącznie na podanym fragmencie źródła. Nie dodawaj wiedzy spoza niego.
-- Odpowiadaj po polsku.
-- Niczego nie zmieniasz sam. Twoja odpowiedź to PROPOZYCJA, którą lekarz zatwierdza \
-przyciskiem. W "message" pisz "Proponuję…", nigdy "Zmieniłem" ani "Usunąłem".
-- "description": pełny nowy opis reguły albo pusty tekst, gdy opis ma zostać bez \
-zmian. Gdy lekarz prosi o dodanie czegoś "jako dodatek", zachowaj dotychczasowy \
-opis w całości i dopisz nowe zdanie na końcu.
-- "add_positive_examples" / "add_negative_examples": listy zwykłych tekstów (same \
-wypowiedzi, bez numerów i obiektów), np. ["Nie wiem… może jutro."]. Przykład \
-negatywny (graniczny) NIE spełnia reguły, ale jest do niej podobny.
-- "remove_positive_indices" / "remove_negative_indices": numery istniejących \
-przykładów do usunięcia, dokładnie takie, jak w danych (np. [2]). Gdy lekarz prosi \
-o usunięcie "najdłuższego", wybierz przykład o największej liczbie znaków. Gdy prosi \
-o usunięcie wszystkich, podaj wszystkie numery.
-- Jeśli prośba nie wymaga żadnej zmiany reguły, zostaw wszystkie listy puste.
-Zwróć wyłącznie JSON:
-{"message": "<krótka odpowiedź dla lekarza>", "description": "<opis lub pusty \
-tekst>", "add_positive_examples": [], "add_negative_examples": [], \
-"remove_positive_indices": [], "remove_negative_indices": []}
-"""
-
-DETACHED_PROMPT = """\
-Jesteś asystentem, który pomaga psychiatrze zarządzać listą reguł językowych \
-wykrywających korelaty ADHD w transkrypcji rozmowy.
-Dostajesz listę oczekujących reguł (id i opis) oraz wiadomość lekarza. Zasady:
-- Odpowiadaj po polsku. Niczego nie zmieniasz sam. Twoja odpowiedź to PROPOZYCJA, \
-którą lekarz zatwierdza przyciskiem. W "message" pisz "Proponuję…".
-- "action": "add", gdy lekarz opisuje nową regułę. Wtedy wypełnij "id" (krótka nazwa \
-małymi literami z myślnikami, np. "unikanie-szczegolow"), "description" (opis reguły \
-oparty wyłącznie na wiadomości lekarza, bez wiedzy spoza niej), \
-"positive_examples" i "negative_examples" (listy zwykłych tekstów, same wypowiedzi; \
-przykład negatywny NIE spełnia reguły, ale jest do niej podobny). Przykłady podawaj \
-tylko, gdy lekarz o nie prosi lub je podał.
-- "action": "delete", gdy lekarz prosi o usunięcie jednej lub wielu reguł. Wtedy w \
-"rule_ids" podaj dokładnie id z listy (np. ["a", "b"]). Przy "usuń wszystkie" podaj \
-id wszystkich reguł z listy. Dopasuj reguły do opisu lekarza po ich opisach. Gdy \
-naprawdę nie da się wskazać reguły, użyj "none" i dopytaj, a nie wymyślaj id.
-- "action": "none", gdy wiadomość nie wymaga zmiany listy reguł.
-Zwróć wyłącznie JSON:
-{"message": "<krótka odpowiedź>", "action": "add|delete|none", "id": "", \
-"description": "", "positive_examples": [], "negative_examples": [], "rule_ids": []}
-"""
+from adhd_screener.pipelines.utils import (
+    SupportsLLMAsk,
+    extract_json_content,
+    load_prompt,
+)
+from adhd_screener.ui.flashcards import Flashcard, Proposal, unique_flashcard_id
 
 MANUAL_SECTION = "ręcznie"
 DESCRIPTION_LIMIT = 240
@@ -66,62 +22,30 @@ UNPARSABLE_TEXT = (
     "propozycji. Spróbuj ponownie lub sformułuj prośbę inaczej."
 )
 FALLBACK_TEXT = (
-    "Nie udało się teraz przygotować poprawki. Sprawdź, czy lokalny model działa, "
+    "Nie udało się teraz przygotować poprawki. Sprawdź, czy model działa, "
     "i spróbuj ponownie."
 )
 INVALID_CHANGE_NOTE = (
-    "Nie udało się przygotować konkretnej zmiany reguły, więc nic nie zostanie "
+    "Nie udało się przygotować konkretnej zmiany fiszki, więc nic nie zostanie "
     "zmienione. Spróbuj sformułować prośbę dokładniej."
 )
 
 
-class _TolerantPayload(BaseModel):
-    @field_validator(
-        "add_positive_examples",
-        "add_negative_examples",
-        "positive_examples",
-        "negative_examples",
-        mode="before",
-        check_fields=False,
-    )
-    @classmethod
-    def _examples_as_text(cls, value: object) -> object:
-        """Models sometimes echo the numbered input format: {"index": 2, "text": …}."""
-        if not isinstance(value, list):
-            return value
-        return [
-            item.get("text", "") if isinstance(item, dict) else item for item in value
-        ]
-
-
-class _AssistantPayload(_TolerantPayload):
+class _EditPayload(BaseModel):
     message: str
     description: str = ""
-    add_positive_examples: list[str] = Field(default_factory=list)
-    add_negative_examples: list[str] = Field(default_factory=list)
-    remove_positive_indices: list[int] = Field(default_factory=list)
-    remove_negative_indices: list[int] = Field(default_factory=list)
-
-    @field_validator(
-        "remove_positive_indices", "remove_negative_indices", mode="before"
-    )
-    @classmethod
-    def _indices_as_int(cls, value: object) -> object:
-        if not isinstance(value, list):
-            return value
-        return [item.get("index") if isinstance(item, dict) else item for item in value]
 
 
-class _DetachedPayload(_TolerantPayload):
+class _DetachedPayload(BaseModel):
     message: str
     action: Literal["add", "delete", "none"] = "none"
     id: str = ""
+    measure: str = ""
+    feature: str = ""
     description: str = ""
-    positive_examples: list[str] = Field(default_factory=list)
-    negative_examples: list[str] = Field(default_factory=list)
-    rule_ids: list[str] = Field(default_factory=list)
+    ids: list[str] = Field(default_factory=list)
 
-    @field_validator("rule_ids", mode="before")
+    @field_validator("ids", mode="before")
     @classmethod
     def _ids_as_list(cls, value: object) -> object:
         if isinstance(value, str):
@@ -139,47 +63,34 @@ class AssistantReply:
     proposal: Proposal | None = None
 
 
-def _numbered(examples: list[str]) -> list[dict[str, object]]:
-    return [{"index": i, "text": text} for i, text in enumerate(examples, start=1)]
-
-
-def build_prompt(rule: StudioRule, request: str) -> str:
-    rule_json = json.dumps(
+def build_prompt(card: Flashcard, request: str) -> str:
+    card_json = json.dumps(
         {
-            "name": rule.id,
-            "description": rule.description,
-            "source_fragment": rule.source_fragment,
-            "positive_examples": _numbered(rule.positives),
-            "negative_examples": _numbered(rule.negatives),
+            "measure": card.measure,
+            "feature": card.feature,
+            "direction": card.direction,
+            "population": card.population,
+            "description": card.description,
+            "source_fragment": card.source_fragment,
         },
         ensure_ascii=False,
     )
-    return f"Reguła:\n{rule_json}\n\nProśba lekarza:\n{request}"
+    return f"Fiszka:\n{card_json}\n\nProśba lekarza:\n{request}"
 
 
-def build_detached_prompt(rules: list[StudioRule], request: str) -> str:
+def build_detached_prompt(cards: list[Flashcard], request: str) -> str:
     listing = json.dumps(
         [
-            {"id": rule.id, "description": rule.description[:DESCRIPTION_LIMIT]}
-            for rule in rules
-            if rule.status == "staged"
+            {"id": card.id, "description": card.description[:DESCRIPTION_LIMIT]}
+            for card in cards
+            if card.status == "staged"
         ],
         ensure_ascii=False,
     )
-    return f"Oczekujące reguły:\n{listing}\n\nWiadomość lekarza:\n{request}"
+    return f"Oczekujące fiszki:\n{listing}\n\nWiadomość lekarza:\n{request}"
 
 
-def _pick(examples: list[str], indices: list[int]) -> tuple[list[str], int]:
-    """Resolve 1-based indices to example texts; also count the invalid ones."""
-    valid = sorted({i for i in indices if 1 <= i <= len(examples)})
-    return [examples[i - 1] for i in valid], len(set(indices)) - len(valid)
-
-
-def _clean(items: list[str]) -> list[str]:
-    return [item.strip() for item in items if item.strip()]
-
-
-class RuleAssistant:
+class FlashcardAssistant:
     def __init__(
         self,
         llm: SupportsLLMAsk,
@@ -191,10 +102,15 @@ class RuleAssistant:
         self._temperature = temperature
         self._max_completion_tokens = max_completion_tokens
         self._disable_thinking = disable_thinking
+        self._edit_prompt = load_prompt("assistant_edit")
+        self._detached_prompt = load_prompt("assistant_detached")
 
-    def _ask(self, prompt: str, system_prompt: str) -> str | None:
+    def _ask[T: BaseModel](
+        self, prompt: str, system_prompt: str, schema: type[T]
+    ) -> T | str:
+        """Parsed payload, or the text to show the doctor when the call failed."""
         try:
-            return self._llm.ask(
+            content = self._llm.ask(
                 prompt=prompt,
                 system_prompt=system_prompt,
                 temperature=self._temperature,
@@ -202,91 +118,64 @@ class RuleAssistant:
                 disable_thinking=self._disable_thinking,
             )
         except CompletionError as error:
-            logger.warning("RuleAssistant: LLM call failed: {}", error)
-            return None
-
-    def reply_detached(self, request: str, rules: list[StudioRule]) -> AssistantReply:
-        """Chat with no rule selected: add a new rule or delete a staged one."""
-        content = self._ask(build_detached_prompt(rules, request), DETACHED_PROMPT)
-        if content is None:
-            return AssistantReply(FALLBACK_TEXT)
+            logger.warning("Assistant: LLM call failed: {}", error)
+            return FALLBACK_TEXT
         try:
-            payload = _DetachedPayload.model_validate_json(
-                extract_json_content(content)
-            )
+            return schema.model_validate_json(extract_json_content(content))
         except ValidationError:
-            logger.warning("RuleAssistant: unparsable response: {!r}", content)
-            return AssistantReply(UNPARSABLE_TEXT)
+            logger.warning("Assistant: unparsable response: {!r}", content)
+            return UNPARSABLE_TEXT
+
+    def reply_detached(self, request: str, cards: list[Flashcard]) -> AssistantReply:
+        """Chat with no flashcard selected: add a new one or delete staged ones."""
+        payload = self._ask(
+            build_detached_prompt(cards, request),
+            self._detached_prompt,
+            _DetachedPayload,
+        )
+        if isinstance(payload, str):
+            return AssistantReply(payload)
 
         if payload.action == "add":
             description = payload.description.strip()
             if not description:
                 return AssistantReply(f"{payload.message}\n\n{INVALID_CHANGE_NOTE}")
-            rule_id = unique_rule_id(payload.id or description[:40], rules)
-            new_rule = StudioRule(
-                id=rule_id,
+            card_id = unique_flashcard_id(payload.id or description[:40], cards)
+            new_card = Flashcard(
+                id=card_id,
                 description=description,
                 source_fragment=request.strip(),
-                positives=_clean(payload.positive_examples),
-                negatives=_clean(payload.negative_examples),
+                measure=payload.measure.strip(),
+                feature=payload.feature.strip(),
                 section=MANUAL_SECTION,
                 origin="manual",
             )
-            proposal = Proposal(rule_id=rule_id, before="", after="", new_rule=new_rule)
+            proposal = Proposal(card_id, before="", after="", new_flashcard=new_card)
             return AssistantReply(payload.message, proposal)
         if payload.action == "delete":
-            wanted = {i.strip() for i in payload.rule_ids if i.strip()}
-            wanted -= {"none", "null"}
+            wanted = {i.strip() for i in payload.ids if i.strip()} - {"none", "null"}
             if not wanted:
-                # Nothing specific named: the message is a clarifying question.
                 return AssistantReply(payload.message)
-            targets = [r for r in rules if r.id in wanted and r.status == "staged"]
+            targets = [c for c in cards if c.id in wanted and c.status == "staged"]
             if not targets:
-                logger.warning("RuleAssistant: unknown rule_ids {!r}", payload.rule_ids)
                 return AssistantReply(f"{payload.message}\n\n{INVALID_CHANGE_NOTE}")
             proposal = Proposal(
-                rule_id=targets[0].id,
-                before="",
-                after="",
-                delete_rules=targets,
+                targets[0].id, before="", after="", delete_flashcards=targets
             )
             return AssistantReply(payload.message, proposal)
         return AssistantReply(payload.message)
 
-    def reply(self, rule: StudioRule, request: str) -> AssistantReply:
-        content = self._ask(build_prompt(rule, request), SYSTEM_PROMPT)
-        if content is None:
-            return AssistantReply(FALLBACK_TEXT)
-        try:
-            payload = _AssistantPayload.model_validate_json(
-                extract_json_content(content)
-            )
-        except ValidationError:
-            logger.warning("RuleAssistant: unparsable response: {!r}", content)
-            return AssistantReply(UNPARSABLE_TEXT)
-
-        remove_pos, _ = _pick(rule.positives, payload.remove_positive_indices)
-        remove_neg, _ = _pick(rule.negatives, payload.remove_negative_indices)
+    def reply(self, card: Flashcard, request: str) -> AssistantReply:
+        payload = self._ask(
+            build_prompt(card, request), self._edit_prompt, _EditPayload
+        )
+        if isinstance(payload, str):
+            return AssistantReply(payload)
         proposal = Proposal(
-            rule_id=rule.id,
-            before=rule.description,
-            after=payload.description.strip() or rule.description,
-            add_positives=_clean(payload.add_positive_examples),
-            add_negatives=_clean(payload.add_negative_examples),
-            remove_positives=remove_pos,
-            remove_negatives=remove_neg,
+            card.id,
+            before=card.description,
+            after=payload.description.strip() or card.description,
         )
         if proposal.has_changes:
             return AssistantReply(payload.message, proposal)
-
-        requested_change = bool(
-            payload.description.strip()
-            or payload.add_positive_examples
-            or payload.add_negative_examples
-            or payload.remove_positive_indices
-            or payload.remove_negative_indices
-        )
-        if requested_change:
-            logger.warning("RuleAssistant: proposal had no effective change")
-            return AssistantReply(f"{payload.message}\n\n{INVALID_CHANGE_NOTE}")
         return AssistantReply(payload.message)

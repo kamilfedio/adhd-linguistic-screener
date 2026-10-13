@@ -12,12 +12,12 @@ def get_backend() -> StudioBackend:
 
 
 def main() -> None:
-    st.set_page_config(page_title="Studio reguł", page_icon="🩺", layout="wide")
+    st.set_page_config(page_title="Studio fiszek", page_icon="🩺", layout="wide")
     st.markdown(CSS, unsafe_allow_html=True)
     st.markdown(ui.APP_HEADER, unsafe_allow_html=True)
 
     studio_tab, transcripts_tab, knowledge_tab = st.tabs(
-        ["Studio reguł", "Przegląd transkrypcji", "Baza wiedzy"]
+        ["Studio fiszek", "Przegląd transkrypcji", "Baza wiedzy"]
     )
     with studio_tab:
         render_studio(get_backend())
