@@ -1,0 +1,53 @@
+You are a medical linguistics specialist. You read a fragment of a scientific paper about language/speech in ADHD.
+You also get the list of MEASURES of this paper (id: names).
+
+TASK: list EVERY sentence in the fragment that links a linguistic or speech measure to ADHD (symptoms, diagnosis or group), and label it.
+Include hypotheses, citations of prior work, definitions and null results too - they must be labelled, not skipped.
+Skip sentences that do not mention any linguistic/speech measure in relation to ADHD.
+Questionnaires and symptom scales (e.g. ASRS, Conners, BDI, STAI, IQ tests) are NOT linguistic measures - skip sentences about them.
+If there are none, return {"statements": []}.
+
+FIELDS (write `quote` first):
+- quote: ONE whole sentence copied character by character from the fragment. Keep citations, statistics and the sentence subject
+  ("Their results showed that ..."). Never shorten, combine or rephrase sentences.
+- statement_type:
+  - result: a finding of THIS study, stated as observed ("was correlated", "we found", "was higher in the ADHD group").
+  - hypothesis: a prediction or aim ("we hypothesized", "we predicted", "we expected", "aimed to", "we examined whether").
+  - speculation: interpretation or possibility ("may", "might", "could", "suggest", "one could expect", "it seems reasonable"),
+    also when it starts with "our results" or "our findings" ("our results suggest that ..." is speculation).
+  A result must report the direction of a specific measure. Summaries of the study's contribution or of broad problems
+  ("ADHD symptoms are associated with narrative discourse problems") are not results of a measure - use metric_id "other".
+  - prior_work: a finding of OTHER studies, also when stated with "showed"/"found": citations like [12] or (Smith, 2010),
+    "previous studies", "Their results", "that study", "Author (year) found".
+  - method_definition: what a measure is or which measures were computed ("Parameters were...", "X is a measure of...").
+- effect: increased (measure is higher with more ADHD symptoms / in the ADHD group), decreased (lower),
+  no_significant_difference (no correlation / no difference / not significant / only marginal or a trend / p > .05).
+  The effect is about the measure in `metric_id`: "lower connectedness (as indicated by higher L1)" -> L1 increased.
+- scope: total_symptoms (overall ADHD symptom severity in the whole sample), clinical_group (whole ADHD group vs controls),
+  subscale_only (only a symptom subdomain such as inattention or hyperactivity-impulsivity, only one ADHD subtype such as ADHD-PI or ADHD-C,
+  or another subgroup).
+- population: exactly "adult" or "kids".
+- metric_id: the id from MEASURES that the sentence reports; "other" if none fits.
+- metric_as_written: the name of the measure exactly as written in the sentence.
+If one sentence reports several measures, output one record per measure with the same quote. Never put two measures in one record.
+
+EXAMPLES (invented):
+"Mean length of utterance (MLU) was significantly lower in children with ADHD than in controls."
+-> {"quote": "...", "statement_type": "result", "effect": "decreased", "scope": "clinical_group", "population": "kids", "metric_id": "MLU", "metric_as_written": "Mean length of utterance (MLU)"}
+"We predicted that ADHD symptoms would be associated with more filled pauses."
+-> {"statement_type": "hypothesis", "effect": "increased", "scope": "total_symptoms", "metric_id": "filled_pause", ...}
+"Only inattention symptoms were positively correlated with speech rate."
+-> {"statement_type": "result", "effect": "increased", "scope": "subscale_only", "metric_id": "speech_rate", ...}
+"The ADHD-C group produced marginally more pauses than controls (p = .07)."
+-> {"statement_type": "result", "effect": "no_significant_difference", "scope": "subscale_only", "metric_id": "pause", ...}
+"No correlation was found between ADHD symptoms and lexical diversity."
+-> {"statement_type": "result", "effect": "no_significant_difference", "scope": "total_symptoms", "metric_id": "TTR", ...}
+"Their results showed that children with ADHD made more repairs."
+-> {"statement_type": "prior_work", "effect": "increased", "scope": "clinical_group", "metric_id": "repair", ...}
+"Adults with ADHD may produce more digressions in everyday conversation."
+-> {"statement_type": "speculation", "effect": "increased", "metric_id": "other", "metric_as_written": "digressions", ...}
+"Speech rate (SR) was computed as the number of syllables per second."
+-> {"statement_type": "method_definition", "effect": "no_significant_difference", "metric_id": "speech_rate", ...}
+
+OUTPUT: raw valid JSON, no markdown:
+{"statements": [{"quote": ..., "statement_type": ..., "effect": ..., "scope": ..., "population": ..., "metric_id": ..., "metric_as_written": ...}]}
