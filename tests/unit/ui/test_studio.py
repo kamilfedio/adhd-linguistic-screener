@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from adhd_screener.ui.components import file_row, proposal_card, rule_card
-from adhd_screener.ui.rules import Proposal, StudioRule
+from adhd_screener.ui.components import file_row, flashcard_card, proposal_card
+from adhd_screener.ui.flashcards import Flashcard, Proposal
 from adhd_screener.ui.studio import (
     MAX_TEXT_CHARS,
     MAX_UPLOAD_BYTES,
@@ -51,13 +51,12 @@ def test_upload_issue_rejects_over_50_mb() -> None:
     assert "Błąd" in html
 
 
-def test_manual_rule_card_labels_doctor_comment_and_escapes() -> None:
-    rule = StudioRule("r", "o", "<b>x</b>", [], [], origin="manual")
-    html = rule_card(rule)
+def test_manual_flashcard_labels_doctor_comment_and_escapes() -> None:
+    card = Flashcard("r", "o", "<b>x</b>", origin="manual")
+    html = flashcard_card(card)
     assert "Komentarz lekarza" in html
     assert "Dodana ręcznie" in html
     assert "<b>x</b>" not in html
-    assert "wygenerowane na podstawie" not in html
 
 
 def test_css_keeps_chat_line_breaks_and_skips_remote_fonts() -> None:
@@ -66,7 +65,8 @@ def test_css_keeps_chat_line_breaks_and_skips_remote_fonts() -> None:
 
 
 def test_new_and_delete_proposal_cards() -> None:
-    rule = StudioRule("r", "<i>opis</i>", "k", ["p"], [], origin="manual")
-    assert "nowa reguła" in proposal_card(Proposal("r", "", "", new_rule=rule))
-    assert "<i>" not in proposal_card(Proposal("r", "", "", new_rule=rule))
-    assert "usunięcie" in proposal_card(Proposal("r", "", "", delete_rules=[rule]))
+    card = Flashcard("r", "<i>opis</i>", "k", origin="manual")
+    assert "nowa fiszka" in proposal_card(Proposal("r", "", "", new_flashcard=card))
+    assert "<i>" not in proposal_card(Proposal("r", "", "", new_flashcard=card))
+    deletion = Proposal("r", "", "", delete_flashcards=[card])
+    assert "usunięcie" in proposal_card(deletion)

@@ -125,3 +125,82 @@ All claims expressed in this article are solely those of the authors.
     assert "commercial or financial relationships" not in cleaned
     assert "Lower cohesion is often observed" in cleaned
     assert "All claims expressed" not in cleaned
+
+
+@pytest.mark.unit
+def test_clean_removes_figure_captions_and_rejoins_split_paragraph() -> None:
+    markdown = """
+Our previous paper where each node https://doi.org/10.1371/journal.pone.0245113.g002
+
+Fig 2. Split text method for verbosity control.
+
+corresponded to a different nucleus of the narrative plot (Fig 2).
+
+Fig 3. Examples of networks graphs.
+
+[https://doi.org/10.1371/journal.pone.0245113.g003](https://doi.org/10.1371/journal.pone.0245113.g003)
+
+Figure 2 shows that ADHD narratives were longer.
+"""
+
+    cleaned = DocumentCleaner().clean(markdown)
+
+    assert cleaned == (
+        "Our previous paper where each node corresponded to a different nucleus"
+        " of the narrative plot (Fig 2).\n\n"
+        "Figure 2 shows that ADHD narratives were longer.\n"
+    )
+
+
+@pytest.mark.unit
+def test_clean_rejoins_paragraph_split_by_consecutive_figure_captions() -> None:
+    markdown = """
+The ADHD-PI group was more disfluent than controls, p &lt;
+
+Figure 2. Proportion of disfluencies in each diagnostic group.
+
+Figure 3. Proportion of disfluencies in two subtypes of ADHD.
+
+.05, and the ADHD-C group was marginally more disfluent.
+"""
+
+    cleaned = DocumentCleaner().clean(markdown)
+
+    assert cleaned == (
+        "The ADHD-PI group was more disfluent than controls, p < .05,"
+        " and the ADHD-C group was marginally more disfluent.\n"
+    )
+
+
+@pytest.mark.unit
+def test_clean_keeps_table_captions_and_separate_paragraphs_around_figures() -> None:
+    markdown = """
+A total of 39 studies were included in the current review.
+
+Figure 1. PRISMA flowchart on the different phases of the systematic review.
+
+Table 1. SGA Parameters of graphs for ADHD subjects and controls.
+
+Figure 2. Control Subject (control 2).
+
+|  | Edges |
+| - | - |
+| Patient 1 | 34 |
+"""
+
+    cleaned = DocumentCleaner().clean(markdown)
+
+    assert cleaned == (
+        "A total of 39 studies were included in the current review.\n\n"
+        "Table 1. SGA Parameters of graphs for ADHD subjects and controls.\n\n"
+        "|  | Edges |\n| - | - |\n| Patient 1 | 34 |\n"
+    )
+
+
+@pytest.mark.unit
+def test_clean_unescapes_html_entities() -> None:
+    markdown = "Group effect, p &lt; .05.\n\nOregon Health &amp; Science University\n"
+
+    cleaned = DocumentCleaner().clean(markdown)
+
+    assert cleaned == "Group effect, p < .05.\n\nOregon Health & Science University\n"

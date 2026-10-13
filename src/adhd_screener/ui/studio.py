@@ -11,30 +11,26 @@ import streamlit as st
 from adhd_screener.ui import components as ui
 from adhd_screener.ui.assistant import AssistantReply
 from adhd_screener.ui.backend import ExtractionResult
-from adhd_screener.ui.rules import (
+from adhd_screener.ui.flashcards import (
     FILTER_LABELS,
     ChatMessage,
-    RuleFilter,
-    StudioRule,
+    Flashcard,
+    FlashcardFilter,
     accept_all_staged,
     apply_proposal,
     count_by_status,
-    filter_rules,
+    filter_flashcards,
     initial_messages,
-    merge_new_rules,
+    merge_new_flashcards,
     set_status,
 )
 
 
-class Extractor(Protocol):
-    def extract(self, path: Path) -> ExtractionResult: ...
-
-
 class Assistant(Protocol):
-    def reply(self, rule: StudioRule, request: str) -> AssistantReply: ...
+    def reply(self, card: Flashcard, request: str) -> AssistantReply: ...
 
     def reply_detached(
-        self, request: str, rules: list[StudioRule]
+        self, request: str, cards: list[Flashcard]
     ) -> AssistantReply: ...
 
 
@@ -49,13 +45,13 @@ class StudioBackend(Protocol):
 class UploadedFile:
     name: str
     size_mb: float
-    rule_count: int | None = None
+    card_count: int | None = None
     error: str | None = None
 
 
 def init_state() -> None:
     defaults = {
-        "rules": [],
+        "flashcards": [],
         "messages": initial_messages(),
         "files": [],
         "selected": None,
@@ -69,37 +65,37 @@ def init_state() -> None:
         st.session_state.setdefault(key, value)
 
 
-def _rules() -> list[StudioRule]:
-    return st.session_state.rules
+def _cards() -> list[Flashcard]:
+    return st.session_state.flashcards
 
 
-def _selected_rule() -> StudioRule | None:
-    """The rule under discussion. Only staged rules can be discussed."""
+def _selected_card() -> Flashcard | None:
+    """The flashcard under discussion. Only staged ones can be discussed."""
     return next(
         (
             r
-            for r in _rules()
+            for r in _cards()
             if r.id == st.session_state.selected and r.status == "staged"
         ),
         None,
     )
 
 
-def _set_rules(rules: list[StudioRule]) -> None:
-    st.session_state.rules = rules
+def _set_cards(cards: list[Flashcard]) -> None:
+    st.session_state.flashcards = cards
     st.session_state.activated = False
 
 
-def _on_status(rule_id: str, status: str) -> None:
-    _set_rules(set_status(_rules(), rule_id, status))  # type: ignore[arg-type]
+def _on_status(card_id: str, status: str) -> None:
+    _set_cards(set_status(_cards(), card_id, status))  # type: ignore[arg-type]
 
 
 def _on_accept_all() -> None:
-    _set_rules(accept_all_staged(_rules()))
+    _set_cards(accept_all_staged(_cards()))
 
 
-def _on_select(rule_id: str | None) -> None:
-    st.session_state.selected = rule_id
+def _on_select(card_id: str | None) -> None:
+    st.session_state.selected = card_id
 
 
 def _on_activate() -> None:
@@ -111,14 +107,14 @@ def _resolve_proposal(index: int, apply: bool) -> None:
     proposal = message.proposal
     if proposal is None:
         return
-    target = next((r for r in _rules() if r.id == proposal.rule_id), None)
-    if proposal.delete_rules:
-        staged = {r.id for r in _rules() if r.status == "staged"}
-        apply = apply and any(r.id in staged for r in proposal.delete_rules)
-    elif proposal.new_rule is None:
+    target = next((r for r in _cards() if r.id == proposal.flashcard_id), None)
+    if proposal.delete_flashcards:
+        staged = {r.id for r in _cards() if r.status == "staged"}
+        apply = apply and any(r.id in staged for r in proposal.delete_flashcards)
+    elif proposal.new_flashcard is None:
         apply = apply and target is not None and target.status == "staged"
     if apply:
-        _set_rules(apply_proposal(_rules(), proposal))
+        _set_cards(apply_proposal(_cards(), proposal))
     st.session_state.messages[index] = replace(
         message,
         proposal=replace(proposal, status="applied" if apply else "discarded"),
@@ -131,13 +127,11 @@ MAX_UPLOAD_BYTES = 50 * 1_000_000
 
 
 def text_filename(title: str, now: datetime) -> str:
-    """File name for pasted text, so it can go through the file-based pipeline."""
     slug = re.sub(r"[^\w]+", "-", title.strip().lower()).strip("-_")
     return f"{slug or now.strftime('wklejony-tekst-%H%M')}.txt"
 
 
 def text_issue(text: str) -> str | None:
-    """Reason the pasted text cannot be submitted, or None."""
     if not text.strip():
         return "Wklej tekst artykułu lub wytycznych."
     if len(text) > MAX_TEXT_CHARS:
@@ -148,20 +142,17 @@ def text_issue(text: str) -> str | None:
 
 
 def archive_name(name: str, data: bytes) -> str:
-    """On-disk name that stays unique when two materials share a title."""
     digest = hashlib.sha256(data).hexdigest()[:12]
     return f"{digest}-{Path(name).name}"
 
 
 def upload_issue(size: int) -> str | None:
-    """Reason the file cannot be submitted, or None."""
     if size > MAX_UPLOAD_BYTES:
         return "Plik jest za duży (limit 50 MB)."
     return None
 
 
 def _ingest(backend: StudioBackend, name: str, data: bytes) -> UploadedFile | None:
-    """Run the pipeline on a document. Returns None if it was already processed."""
     size_mb = len(data) / 1_000_000
     issue = upload_issue(len(data))
     if issue is not None:
@@ -177,7 +168,7 @@ def _ingest(backend: StudioBackend, name: str, data: bytes) -> UploadedFile | No
         path = Path(tmp) / archive_name(name, data)
         path.write_bytes(data)
         try:
-            with st.spinner("Wyodrębnianie reguł z dokumentu…"):
+            with st.spinner("Wyodrębnianie fiszek z dokumentu…"):
                 result = backend.extract(path)
         except Exception as error:  # noqa: BLE001
             result = ExtractionResult([], error=str(error))
@@ -187,11 +178,11 @@ def _ingest(backend: StudioBackend, name: str, data: bytes) -> UploadedFile | No
         st.session_state.files.append(uploaded)
         return uploaded
     st.session_state.processed.add(key)
-    _set_rules(merge_new_rules(_rules(), result.rules))
-    uploaded = UploadedFile(name, size_mb, len(result.rules))
+    _set_cards(merge_new_flashcards(_cards(), result.flashcards))
+    uploaded = UploadedFile(name, size_mb, len(result.flashcards))
     st.session_state.files.append(uploaded)
-    if st.session_state.selected is None and result.rules:
-        st.session_state.selected = result.rules[0].id
+    if st.session_state.selected is None and result.flashcards:
+        st.session_state.selected = result.flashcards[0].id
     return uploaded
 
 
@@ -209,7 +200,7 @@ def _run_intake(backend: StudioBackend, name: str, data: bytes) -> None:
 def _intake_dialog(backend: StudioBackend) -> None:
     st.caption(
         "Wklej tekst artykułu albo prześlij plik. Z materiału wyodrębnię "
-        "reguły do przeglądu. Możesz też pominąć ten krok i dodać regułę w czacie."
+        "fiszki do przeglądu. Możesz też pominąć ten krok i dodać fiszkę w czacie."
     )
     paste_tab, file_tab = st.tabs(["Wklej tekst", "Prześlij plik"])
     with paste_tab:
@@ -219,9 +210,9 @@ def _intake_dialog(backend: StudioBackend) -> None:
         )
         issue = text_issue(text)
         if issue is None and len(text.strip()) < MIN_TEXT_CHARS:
-            st.warning("Tekst jest bardzo krótki, więc reguł może być niewiele.")
+            st.warning("Tekst jest bardzo krótki, więc fiszek może być niewiele.")
         if st.button(
-            "Wyodrębnij reguły",
+            "Wyodrębnij fiszki",
             key="intake_text_go",
             type="primary",
             disabled=issue is not None,
@@ -236,7 +227,7 @@ def _intake_dialog(backend: StudioBackend) -> None:
             key="intake_file",
         )
         if st.button(
-            "Wyodrębnij reguły",
+            "Wyodrębnij fiszki",
             key="intake_file_go",
             type="primary",
             disabled=upload is None,
@@ -263,49 +254,49 @@ def _render_sources(backend: StudioBackend) -> None:
         with right:
             for file in st.session_state.files:
                 st.markdown(
-                    ui.file_row(file.name, file.size_mb, file.rule_count, file.error),
+                    ui.file_row(file.name, file.size_mb, file.card_count, file.error),
                     unsafe_allow_html=True,
                 )
 
 
-def _render_rule_card(rule: StudioRule) -> None:
-    is_selected = st.session_state.selected == rule.id
-    with st.container(border=True, key=f"rule-{rule.id}"):
-        st.markdown(ui.rule_card(rule), unsafe_allow_html=True)
-        if rule.status == "deleted":
+def _render_card(card: Flashcard) -> None:
+    is_selected = st.session_state.selected == card.id
+    with st.container(border=True, key=f"card-{card.id}"):
+        st.markdown(ui.flashcard_card(card), unsafe_allow_html=True)
+        if card.status == "deleted":
             return
-        if rule.status != "staged":
+        if card.status != "staged":
             return
         cols = st.columns([1, 1, 1, 2])
         cols[0].button(
             "Zaakceptuj",
-            key=f"accept-{rule.id}",
+            key=f"accept-{card.id}",
             type="primary",
             on_click=_on_status,
-            args=(rule.id, "accepted"),
+            args=(card.id, "accepted"),
         )
         cols[1].button(
             "Usuń",
-            key=f"delete-{rule.id}",
+            key=f"delete-{card.id}",
             on_click=_on_status,
-            args=(rule.id, "deleted"),
+            args=(card.id, "deleted"),
         )
         cols[2].button(
             "Omawiana" if is_selected else "Omów z asystentem",
-            key=f"select-{rule.id}",
+            key=f"select-{card.id}",
             disabled=is_selected,
             on_click=_on_select,
-            args=(rule.id,),
+            args=(card.id,),
         )
 
 
-def _render_rules() -> None:
-    counts = count_by_status(_rules())
+def _render_flashcards() -> None:
+    counts = count_by_status(_cards())
     head, action = st.columns([3, 1], vertical_alignment="bottom")
     head.markdown(
-        ui.section_heading("2 · Przejrzyj reguły z tej sesji")
+        ui.section_heading("2 · Przejrzyj fiszki z tej sesji")
         + '<div class="ds-hint" style="font-size:15px">'
-        f"Reguły: {counts['all']} · zaakceptowane: {counts['accepted']} · "
+        f"Fiszki: {counts['all']} · zaakceptowane: {counts['accepted']} · "
         f"oczekujące: {counts['staged']} · usunięte: {counts['deleted']}</div>",
         unsafe_allow_html=True,
     )
@@ -317,25 +308,25 @@ def _render_rules() -> None:
     )
 
     picked = st.pills(
-        "Filtruj reguły według stanu",
+        "Filtruj fiszki według stanu",
         options=list(FILTER_LABELS),
         format_func=lambda k: f"{FILTER_LABELS[k]} · {counts[k]}",
         default="all",
         key="filter_pills",
         label_visibility="collapsed",
     )
-    flt: RuleFilter = picked or "all"  # type: ignore[assignment]
+    flt: FlashcardFilter = picked or "all"  # type: ignore[assignment]
 
-    visible = filter_rules(_rules(), flt)
+    visible = filter_flashcards(_cards(), flt)
     if not visible:
         st.markdown(
             '<div class="ds-hint" style="padding:32px;text-align:center;background:'
             '#FFF;border:1px dashed #A9B6C1;border-radius:12px">'
-            "Brak reguł w tym stanie.</div>",
+            "Brak fiszek w tym stanie.</div>",
             unsafe_allow_html=True,
         )
-    for rule in visible:
-        _render_rule_card(rule)
+    for card in visible:
+        _render_card(card)
 
 
 def _send(backend: StudioBackend) -> None:
@@ -344,20 +335,20 @@ def _send(backend: StudioBackend) -> None:
         return
     messages: list[ChatMessage] = st.session_state.messages
     messages.append(ChatMessage("user", text))
-    rule = _selected_rule()
-    if rule is None:
-        reply = backend.assistant.reply_detached(text, _rules())
+    card = _selected_card()
+    if card is None:
+        reply = backend.assistant.reply_detached(text, _cards())
     else:
-        reply = backend.assistant.reply(rule, text)
+        reply = backend.assistant.reply(card, text)
     messages.append(ChatMessage("bot", reply.text, reply.proposal))
     st.session_state.chat_draft = ""
 
 
 def _render_chat(backend: StudioBackend) -> None:
-    rule = _selected_rule()
+    card = _selected_card()
     with st.container(border=True):
         st.markdown(
-            ui.chat_header(rule.title if rule else None), unsafe_allow_html=True
+            ui.chat_header(card.title if card else None), unsafe_allow_html=True
         )
         with st.container(height=440, border=False):
             for index, message in enumerate(st.session_state.messages):
@@ -371,7 +362,7 @@ def _render_chat(backend: StudioBackend) -> None:
                 if proposal.status == "pending":
                     apply_col, discard_col = st.columns(2)
                     apply_col.button(
-                        "Zastosuj do reguły",
+                        "Zastosuj do fiszki",
                         key=f"apply-{index}",
                         type="primary",
                         on_click=_resolve_proposal,
@@ -387,13 +378,13 @@ def _render_chat(backend: StudioBackend) -> None:
                     st.markdown(ui.proposal_outcome(proposal), unsafe_allow_html=True)
 
         st.text_area(
-            "Wiadomość do asystenta reguł",
+            "Wiadomość do asystenta fiszek",
             key="chat_draft",
             height=80,
             placeholder=(
-                "Napisz asystentowi, jak zmienić wybraną regułę"
-                if rule
-                else "Opisz nową regułę albo napisz, którą usunąć"
+                "Napisz asystentowi, jak zmienić wybraną fiszkę"
+                if card
+                else "Opisz nową fiszkę albo napisz, którą usunąć"
             ),
             label_visibility="collapsed",
         )
@@ -405,14 +396,14 @@ def _render_chat(backend: StudioBackend) -> None:
             on_click=_send,
             args=(backend,),
         )
-        if rule is not None:
+        if card is not None:
             detach_col.button(
-                "Odepnij regułę", key="detach", on_click=_on_select, args=(None,)
+                "Odepnij fiszkę", key="detach", on_click=_on_select, args=(None,)
             )
 
 
 def _render_activation() -> None:
-    counts = count_by_status(_rules())
+    counts = count_by_status(_cards())
     with st.container(border=True):
         text, action = st.columns([3, 1], vertical_alignment="center")
         text.markdown(
@@ -427,7 +418,7 @@ def _render_activation() -> None:
         label = (
             "Indeksowanie…"
             if st.session_state.activated
-            else f"Aktywuj zaakceptowane reguły ({counts['accepted']})"
+            else f"Aktywuj zaakceptowane fiszki ({counts['accepted']})"
         )
         action.button(
             label,
@@ -442,8 +433,8 @@ def render_studio(backend: StudioBackend) -> None:
     init_state()
     st.markdown(
         ui.page_title(
-            "Studio reguł",
-            "Zamień artykuły kliniczne w reguły językowe do weryfikacji. Żadna reguła "
+            "Studio fiszek",
+            "Zamień artykuły kliniczne w fiszki wiedzy do weryfikacji. Żadna fiszka "
             "nie jest używana do analizy transkrypcji, dopóki jej nie zaakceptujesz.",
         ),
         unsafe_allow_html=True,
@@ -454,7 +445,7 @@ def render_studio(backend: StudioBackend) -> None:
     main, chat = st.columns([1.6, 1], gap="large")
     with main:
         _render_sources(backend)
-        _render_rules()
+        _render_flashcards()
     with chat:
         _render_chat(backend)
     _render_activation()

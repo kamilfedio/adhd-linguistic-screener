@@ -1,11 +1,19 @@
 import json
 
+import pytest
+
 from adhd_screener.pipelines.utils import (
     extract_json_content,
     is_literature_review_attribution,
-    merge_rules_by_canonical_name,
+    is_review,
+    majority,
+    merge_glossary,
+    norm_metric_name,
+    quote_position,
+    section_zones,
+    zone_at,
 )
-from adhd_screener.schemas import RuleExample, RuleSchema
+from adhd_screener.schemas import Metric
 
 
 def test_extract_json_content_leaves_valid_json_unchanged() -> None:
@@ -118,38 +126,50 @@ def test_is_literature_review_keeps_uncited_primary_correlation() -> None:
     assert is_literature_review_attribution(fragment) is False
 
 
-def test_merge_rules_by_canonical_name_keeps_first_per_name() -> None:
-    first = RuleSchema(
-        chunk_index=1,
-        name="gadatliwosc-verbosity",
-        description="Pierwszy opis.",
-        source_fragment="TNW was positively correlated with ADHD symptoms.",
-        examples=[
-            RuleExample(text="Poszedłem do sklepu po chleb.", label="positive"),
-            RuleExample(text="Kupiłem chleb.", label="negative"),
-        ],
-    )
-    duplicate = RuleSchema(
-        chunk_index=19,
-        name="Gadatliwosc-Verbosity",
-        description="Drugi opis.",
-        source_fragment="they are more verbose",
-        examples=[
-            RuleExample(text="Mówię bardzo dużo o wszystkim.", label="positive"),
-            RuleExample(text="Odpowiadam krótko.", label="negative"),
-        ],
-    )
-    distinct = RuleSchema(
-        chunk_index=15,
-        name="nieplynnosc-wypowiedzi",
-        description="Powtórzenia lokalne.",
-        source_fragment="positively correlated with loops of one node (L1)",
-        examples=[
-            RuleExample(text="Poszedłem, poszedłem do lekarza.", label="positive"),
-            RuleExample(text="Poszedłem do lekarza.", label="negative"),
-        ],
-    )
+def test_quote_position_ignores_spacing_and_case() -> None:
+    text = "Intro. Adults with ADHDcurrent symptoms, p < .05, spoke more."
+    assert quote_position("adults with ADHD current symptoms, p<.05", text) == 7
+    assert quote_position("not in the text", text) is None
 
-    merged = merge_rules_by_canonical_name([first, duplicate, distinct])
 
-    assert merged == [first, distinct]
+@pytest.mark.parametrize("quote", ["", "...", "   "])
+def test_quote_position_rejects_empty_or_punctuation_only(quote: str) -> None:
+    assert quote_position(quote, "Hello ADHD world") is None
+    assert quote_position(quote, "") is None
+
+
+def test_section_zones_map_headings_to_zones() -> None:
+    text = "Title\n\n## 1. Introduction\n\nA\n\n## Results\n\nB\n\n## Notes\n\nC"
+    zones = section_zones(text)
+    assert [zone for _, zone in zones] == ["introduction", "results"]
+    assert zone_at(zones, 0) == "front"
+    assert zone_at(zones, text.index("A")) == "introduction"
+    assert zone_at(zones, text.index("C")) == "results"
+
+
+def test_is_review_looks_only_at_the_start() -> None:
+    assert is_review("A systematic review following PRISMA.")
+    assert not is_review("An empirical study." + " " * 3000 + "meta-analysis")
+
+
+def test_majority_breaks_ties_by_first_value() -> None:
+    assert majority(["less", "more", "more"]) == "more"
+    assert majority(["less", "more"]) == "less"
+
+
+@pytest.mark.parametrize("name", ["Filled pauses", "filled_pause", "filled-Pause"])
+def test_norm_metric_name(name: str) -> None:
+    assert norm_metric_name(name) == "filled pause"
+
+
+def test_merge_glossary_reuses_known_id_for_aliases() -> None:
+    glossary: dict[str, Metric] = {}
+    alias_to_id: dict[str, str] = {}
+    merge_glossary(
+        glossary, alias_to_id, [Metric(id="L1", aliases=["loops of one node"])]
+    )
+    merge_glossary(
+        glossary, alias_to_id, [Metric(id="loops of one node", aliases=["L1 loops"])]
+    )
+    assert list(glossary) == ["L1"]
+    assert glossary["L1"].aliases == ["l1", "l1 loop", "loop of one node"]
