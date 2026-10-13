@@ -61,6 +61,7 @@ packages = ["src/adhd_screener"]
 [tool.ruff]
 target-version = "py312"
 line-length = 88
+extend-exclude = ["notebooks"]
 
 [tool.ruff.lint]
 select = ["E","W","F","I","B","UP","S","PT","T20","N" ]
@@ -77,6 +78,7 @@ venvPath = "."
 venv = ".venv"
 include = ["src", "tests"]
 exclude = ["notebooks", "scripts"]
+ignore = ["notebooks"]
 extraPaths = ["tests/evals"]
 reportMissingTypeStubs = false
 
