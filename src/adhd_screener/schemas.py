@@ -35,4 +35,6 @@ class FlashcardSchema(BaseModel):
     source_fragment: str
     quotes: list[str]
     chunk_ids: list[int]
-    category: str = "other"
+    metric_id: str = ""
+    metric_key: str = ""  # registered function, "" when none matches
+    example_decision: str = "unknown"

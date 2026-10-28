@@ -19,6 +19,7 @@ dependencies = [
     "pydantic-settings>=2.15.0",
     "python-dotenv>=1.2.2",
     "qdrant-client>=1.19.0",
+    "rank-bm25>=0.2.2",
     "sentence-transformers>=5.7.0",
     "streamlit>=1.65.0",
     "torchvision>=0.28.0",
@@ -68,6 +69,7 @@ select = ["E","W","F","I","B","UP","S","PT","T20","N" ]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**/*.py" = ["S101"]
+"src/adhd_screener/metrics.py" = ["E501"]  # Polish word lists
 
 [tool.ruff.format]
 quote-style = "double"

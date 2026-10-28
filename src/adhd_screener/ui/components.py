@@ -81,7 +81,6 @@ def _facts(card: Flashcard) -> str:
         DIRECTION_LABELS.get(card.direction, card.direction),
         card.population,
         SCOPE_LABELS.get(card.scope, card.scope),
-        card.category,
     ]
     return "".join(f'<span class="ds-fact">{escape(f)}</span>' for f in facts if f)
 

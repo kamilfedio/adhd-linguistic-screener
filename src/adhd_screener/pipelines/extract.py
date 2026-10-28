@@ -1,4 +1,5 @@
 import json
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -6,6 +7,7 @@ from typing import Any, Literal
 from loguru import logger
 from pydantic import ValidationError
 
+from adhd_screener.analysis import example_decision, match_metric
 from adhd_screener.clients.llm import CompletionError
 from adhd_screener.schemas import FlashcardSchema, Metric, Statement
 from adhd_screener.services import DocumentChunk, DocumentChunker, DocumentLoader
@@ -27,15 +29,6 @@ from .utils import (
     zone_at,
 )
 
-CATEGORIES = {
-    "discourse_organization": "Organization and coherence of speech, including logical coherence, narrative structure, digressiveness, and staying on the main topic.",  # noqa: E501
-    "language_production": "Amount and length of produced language, including utterance length, talkativeness, and number of sentences.",  # noqa: E501
-    "syntactic_features": "Syntactic structure and complexity of speech, including degree of sentence complexity and use of multiclausal structures.",  # noqa: E501
-    "lexical_features": "Properties of the vocabulary used, including lexical diversity and density, and the distribution of grammatical word categories.",  # noqa: E501
-    "information_content": "Amount, relevance, and informativeness of the content conveyed, including reduced informativeness and information overload.",  # noqa: E501
-    "fluency": "Fluency of language production, including pauses, hesitations, repetitions, interruptions, and other forms of disfluency.",  # noqa: E501
-    "writing_quality": "Overall quality and clarity of written text, covering correctness, organization, and readability.",  # noqa: E501
-}
 DIRECTIONS: dict[str, Literal["more", "less"]] = {
     "increased": "more",
     "decreased": "less",
@@ -69,7 +62,7 @@ class FlashcardPipeline:
         self._disable_thinking = disable_thinking
         self._prompts = {
             name: load_prompt(f"flashcards_{name}")
-            for name in ("glossary", "label", "dedup", "categorize")
+            for name in ("glossary", "label", "dedup")
         }
 
     def run(self, path: Path) -> ExtractionContext:
@@ -89,11 +82,18 @@ class FlashcardPipeline:
         cards = self._resolve(ctx.candidates, ctx.glossary)
         logger.info("Pipeline: {} flashcards", len(cards))
 
-        cards = self._deduplicate(cards)
-        logger.info("Pipeline: {} flashcards after deduplication", len(cards))
+        ctx.flashcards = self._deduplicate(cards)
+        logger.info("Pipeline: {} flashcards after deduplication", len(ctx.flashcards))
 
-        ctx.flashcards = self._categorize(cards)
-        logger.info("Pipeline: categories {}", [c.category for c in ctx.flashcards])
+        for card in ctx.flashcards:
+            aliases = ctx.glossary[card.metric_id].aliases
+            match = match_metric(card.metric_id, aliases)
+            card.metric_key = match[0] if match else ""
+            card.example_decision = example_decision(card.metric_id, aliases)
+        logger.info(
+            "Pipeline: example decisions {}",
+            dict(Counter(c.example_decision for c in ctx.flashcards)),
+        )
         return ctx
 
     def _ask_json(
@@ -239,6 +239,7 @@ class FlashcardPipeline:
                     source_fragment=items[0].quote,
                     quotes=[s.quote for s in items],
                     chunk_ids=sorted({s.chunk_index for s in items}),
+                    metric_id=metric_id,
                 )
             )
         return cards
@@ -281,39 +282,12 @@ class FlashcardPipeline:
                 keep, *others = members
                 for other in others:
                     logger.debug(
-                        "Dedup: {!r} merged into {!r}",
+                        "Dedup: {!r} dropped as duplicate of {!r}",
                         cards[other].measure,
                         cards[keep].measure,
                     )
-                    cards[keep].quotes += cards[other].quotes
-                    cards[keep].chunk_ids = sorted(
-                        {*cards[keep].chunk_ids, *cards[other].chunk_ids}
-                    )
                     dropped.add(other)
         return [card for i, card in enumerate(cards) if i not in dropped]
-
-    def _categorize(self, cards: list[FlashcardSchema]) -> list[FlashcardSchema]:
-        names = list(CATEGORIES)
-        listing = "\n".join(
-            f"- {i}: {name} - {text}"
-            for i, (name, text) in enumerate(CATEGORIES.items())
-        )
-        for card in cards:
-            payload = self._ask_json(
-                self._prompts["categorize"],
-                f"Categories:\n{listing}\n\nFeature:\n"
-                f"measure: {card.measure}\ndirection: {card.direction}\n"
-                f"population: {card.population}\ndescription: {card.description}",
-            )
-            index = payload.get("category", -1)
-            card.category = (
-                names[index]
-                if isinstance(index, int)
-                and not isinstance(index, bool)
-                and 0 <= index < len(names)
-                else "other"
-            )
-        return cards
 
 
 if __name__ == "__main__":

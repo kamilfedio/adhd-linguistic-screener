@@ -15,12 +15,12 @@ def _():
     import pandas as pd
     from loguru import logger
 
-    from adhd_screener.clients import EmbeddingsClient, LLMClient
+    from adhd_screener.clients import LLMClient
     from adhd_screener.config import Config
     from adhd_screener.pipelines.utils import (
-        canonical_rule_name,
         extract_json_content,
         is_literature_review_attribution,
+        norm_metric_name,
     )
     from adhd_screener.services import DocumentChunker, DocumentLoader
 
@@ -32,11 +32,11 @@ def _():
         DocumentLoader,
         LLMClient,
         Path,
-        canonical_rule_name,
         extract_json_content,
         is_literature_review_attribution,
         json,
         mo,
+        norm_metric_name,
         pd,
         re,
     )
@@ -127,17 +127,21 @@ def _(mo):
     - description - opis podjętej decyzji
     _source_fragment_ dodajemy ręcznie w postaci czystego _chunka_, jego _id_ i _file_name_, z którego pochodzi.
 
-    Następnie kolejny request będzie pytał o kategorię. Warto sprawdzić dwa podejścia:
-    - JEV-like - model zwraca a,b,c.., bierzemy log-probs i sprawdzamy. Eksperymentalnie threshold
-    - LLM - zwraca nazwę kategorii i tyle
-
-    Później się pomyśli jeśli chodzi o głębokość i jak definiować o co chodzi.
+    Kategoryzację fiszek usunęliśmy: w notebooku 03 analiza bez kategorii wypadła lepiej. Na końcu kod decyduje, dla których fiszek generować przykłady.
     """)
     return
 
 
 @app.cell
-def metric_glossary(ask_llm, chunked, extract_json_content, json, mo, pd):
+def metric_glossary(
+    ask_llm,
+    chunked,
+    extract_json_content,
+    json,
+    mo,
+    norm_metric_name,
+    pd,
+):
     _glossary_prompt = """
     You are a medical linguistics specialist. You read a fragment of a scientific paper about language/speech in ADHD.
 
@@ -170,10 +174,6 @@ def metric_glossary(ask_llm, chunked, extract_json_content, json, mo, pd):
     OUTPUT: raw valid JSON, no markdown:
     {"metrics": [{"id": ..., "aliases": [...], "name_pl": ..., "what_pl": ..., "phenomenon_pl": ...}]}
     """
-
-    def norm_metric_name(name: str) -> str:
-        _words = name.casefold().replace("_", " ").replace("-", " ").split()
-        return " ".join(_w.removesuffix("s") for _w in _words)
 
     glossary: dict[str, dict] = {}
     alias_to_id: dict[str, str] = {}
@@ -460,6 +460,7 @@ def resolve_metrics(candidates, chunked, glossary: dict[str, dict], mo, pd):
         _best = _items[0]
         extracted.append(
             {
+                "metric_id": _id,
                 "feature": _entry["phenomenon_pl"],
                 "measure": f"{_entry['name_pl']} ({_id})",
                 "direction": _dir,
@@ -489,11 +490,11 @@ def resolve_metrics(candidates, chunked, glossary: dict[str, dict], mo, pd):
 @app.cell
 def deduplicate_rules(
     ask_llm,
-    canonical_rule_name,
     extract_json_content,
     extracted,
     json,
     mo,
+    norm_metric_name,
     pd,
 ):
     _duplicate_groups_prompt = """
@@ -540,7 +541,8 @@ def deduplicate_rules(
 
     def _slim(row: dict) -> dict:
         return {
-            k: row[k] for k in ("measure", "direction", "population", "description")
+            k: row[k]
+            for k in ("metric_id", "measure", "direction", "population", "description")
         }
 
     def _ask_duplicate_groups(
@@ -567,7 +569,7 @@ def deduplicate_rules(
     _merged: dict[int, list[int]] = {}
     for _i, _row in enumerate(_rows):
         _key = (
-            canonical_rule_name(_row["measure"]),
+            norm_metric_name(_row["metric_id"]),
             _row["direction"],
             _row["population"],
         )
@@ -652,196 +654,130 @@ def deduplicate_rules(
     return (deduplicated,)
 
 
-@app.cell
-def _():
-    categories = {
-        "discourse_organization": "Organization and coherence of speech, including logical coherence, narrative structure, digressiveness, and staying on the main topic.",
-        "language_production": "Amount and length of produced language, including utterance length, talkativeness, and number of sentences.",
-        "syntactic_features": "Syntactic structure and complexity of speech, including degree of sentence complexity and use of multiclausal structures.",
-        "lexical_features": "Properties of the vocabulary used, including lexical diversity and density, and the distribution of grammatical word categories.",
-        "information_content": "Amount, relevance, and informativeness of the content conveyed, including reduced informativeness and information overload.",
-        "fluency": "Fluency of language production, including pauses, hesitations, repetitions, interruptions, and other forms of disfluency.",
-        "writing_quality": "Overall quality and clarity of written text, covering correctness, organization, and readability.",
-    }
-    categories
-    return (categories,)
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## Kiedy generować przykłady
+
+    Funkcje liczące miary żyją w `adhd_screener.metrics` (rejestr `METRICS`) i nic nie wiedzą o fiszkach. Decyzję podejmuje kod (`adhd_screener.analysis.example_decision`), bez LLM:
+
+    1. `speech_only`: zjawisko mowy (przerwy, tempo), dokładne dopasowanie nazwy. W tekście pisanym nie da się go pokazać, więc **nie generujemy**.
+    2. `needs_annotation`: miara wymaga ręcznej anotacji (np. gęstość grafu fabuły), więc **nie generujemy**.
+    3. `match_metric` szuka funkcji w rejestrze: najpierw dokładna nazwa (`metric_id` lub alias z glosariusza = nazwa lub alias funkcji), a gdy jej brak, BM25 z progiem 5 jako podpowiedź (kolumna `match` = `bm25`, do potwierdzenia przez lekarza). Ewaluacja: `docs/eval_metrics_matching_2026-10-20.md`.
+       - `computed`: funkcja jest, wartość liczy kod, więc **nie generujemy**;
+       - `judged`: funkcja liczy kandydatów, a LLM ocenia, czy były niezamierzone, więc **generujemy**.
+    4. `unknown`: nie ma funkcji, więc **generujemy**, a wynik analizy będzie oznaczony „oszacowanie LLM, brak funkcji”. Te wiersze to lista brakujących funkcji.
+
+    Dodanie funkcji do rejestru samo przenosi fiszkę z `unknown` do `computed`: nie trzeba niczego zmieniać przy fiszkach.
+    """)
+    return
 
 
 @app.cell
-def _(ask_llm, categories, deduplicated, json, mo, pd):
-    def _build_string(d: dict[str, str]) -> str:
-        s = ""
-        for idx, (k, v) in enumerate(d.items()):
-            s += f"- {idx}: {k} - {v}\n"
+def _(mo, pd):
+    from adhd_screener.analysis import GENERATE_EXAMPLES, example_decision, match_metric
+    from adhd_screener.metrics import METRICS
 
-        return s
-
-    def _build_feature(d: dict[str, str]) -> str:
-        return f"""
-        measure: {d.get("measure")}
-        direction: {d.get("direction")}
-        population: {d.get("population")}
-        description: {d.get("description")}
-        """
-
-    _system_prompt = """
-    You are a medical linguistics specialist focusing on linguistic features in speech samples of patients with ADHD.
-    Your task is to analyze the given feature and match it with the most fitting category from provided.
-
-    The input will looks like:
-    CATEGORIES:
-    - 0: <category> - <description>
-    - 1: <category> - <description>
-
-    Feature description:
-    * **description** - Polish, plain language, 1-2 sentences, about ONLY the metric in `measure`. NEVER mention any other metric, even if the same sentence of the fragment reports it. Use this template:
-      "Mierzono [co jest liczone lub oceniane, w jakiej jednostce lub zakresie]. [Miara] była [dodatnio | ujemnie] skorelowana z nasileniem objawów ADHD."
-      Do not invent group comparisons or interpretations that the fragment does not state.
-    * **measure** - the metric name, derived from the description (e.g. number of topic changes)
-    * **direction** - direction of the relationship with ADHD symptom severity (more | less | not-applicable): "more" = the value rises as symptoms rise (positive correlation / higher in the clinical group), "less" = the value falls as symptoms rise (negative correlation / lower in the clinical group).
-    * **population** - teens, kids, adults (adult | kids)
-
-    If you are not sure return:
-    {"category": -1}
-
-    Desired output.
-    Return raw, valid JSON. No markdown code blocks (```json).
-    {
-        "category": <category_id(eg. X)>
-    }
-
-    """
-
-    categorized = []
-
-    for _row in deduplicated:
-        _user_prompt = f"""
-        Categories:
-        {_build_string(categories)}
-
-        Feature:
-        {_build_feature(_row)}
-        """
-
-        _res = ask_llm(
-            _user_prompt,
-            _system_prompt,
-            temperature=0,
-            disable_thinking=False,
-        )
-
-        _json = json.loads(_res)
-        _category_idx = _json.get("category", -1)
-        if isinstance(_category_idx, int) and 0 <= _category_idx < len(categories):
-            _category = list(categories.keys())[_category_idx]
-            _category_description = list(categories.values())[_category_idx]
-        else:
-            _category = "other"
-            _category_description = ""
-
-        categorized.append(
+    mo.ui.table(
+        pd.DataFrame(
             {
-                "category": _category,
-                "category_description": _category_description,
-                **_row,
+                "metric_key": _key,
+                "name": _spec.name,
+                "aliases": ", ".join(_spec.aliases),
+                "judged": _spec.judged,
+                "fidelity": _spec.fidelity,
+            }
+            for _key, _spec in METRICS.items()
+        ),
+        selection=None,
+    )
+    return GENERATE_EXAMPLES, example_decision, match_metric
+
+
+@app.cell
+def _(
+    GENERATE_EXAMPLES,
+    deduplicated,
+    example_decision,
+    glossary: dict[str, dict],
+    match_metric,
+    mo,
+    pd,
+):
+    example_plan = []
+    for _card in deduplicated:
+        _aliases = glossary[_card["metric_id"]]["aliases"]
+        _decision = example_decision(_card["metric_id"], _aliases)
+        _match = match_metric(_card["metric_id"], _aliases) or (None, None)
+        example_plan.append(
+            {
+                **_card,
+                "metric_key": _match[0],
+                "match": _match[1],
+                "decision": _decision,
+                "generate": _decision in GENERATE_EXAMPLES,
             }
         )
-
-    _categorized_df = pd.DataFrame(categorized)
-
-    mo.vstack(
+    _plan_df = pd.DataFrame(example_plan)[
         [
-            mo.md(f"**Categorized data:** {len(_categorized_df)}"),
-            mo.ui.table(_categorized_df),
+            "measure",
+            "metric_id",
+            "direction",
+            "metric_key",
+            "match",
+            "decision",
+            "generate",
         ]
-    )
-    return (categorized,)
-
-
-@app.cell
-def _(categorized, chunked, mo, pd):
-    from typing import Literal
-
-    from pydantic import BaseModel
-
-    class FeatureNode(BaseModel):
-        feature: str
-        measure: str
-        direction: Literal["more", "less", "not-applicable"]
-        population: Literal["adult", "kids"]
-        description: str
-        source_fragments: list[str] = []
-
-    class IndexNode(BaseModel):
-        name: str
-        description: str
-
-        children: list[FeatureNode] = []
-
-    root_categories = []
-    _chunk_text = {_c.index: _c.text for _c in chunked}
-
-    for _feature in categorized:
-        _node = FeatureNode(
-            feature=_feature["feature"],
-            measure=_feature["measure"],
-            direction=_feature["direction"],
-            population=_feature["population"],
-            description=_feature["description"],
-            source_fragments=[_chunk_text[_idx] for _idx in _feature["merged_chunks"]],
-        )
-        _root = None
-        for _r in root_categories:
-            if _r.name == _feature["category"]:
-                _root = _r
-                break
-        if not _root:
-            _root = IndexNode(
-                name=_feature["category"],
-                description=_feature["category_description"],
-            )
-            root_categories.append(_root)
-
-        _root.children.append(_node)
-
-    _tree_df = pd.DataFrame(
-        {
-            "category": _cat.name,
-            "feature": _f.feature,
-            "measure": _f.measure,
-            "direction": _f.direction,
-            "population": _f.population,
-            "description": _f.description,
-            "sources": len(_f.source_fragments),
-        }
-        for _cat in root_categories
-        for _f in _cat.children
-    )
+    ]
+    _missing = _plan_df[_plan_df["decision"] == "unknown"]["measure"].tolist()
 
     mo.vstack(
         [
             mo.md(
-                f"**Index:** {len(root_categories)} categories, {len(_tree_df)} rules"
+                f"**Przykłady do wygenerowania:** {int(_plan_df['generate'].sum())} / {len(_plan_df)} fiszek  \n"
+                f"**Brak funkcji (oszacowanie LLM):** {', '.join(_missing) or 'brak'}"
             ),
-            mo.ui.table(_tree_df, selection=None, page_size=20),
+            mo.ui.table(
+                _plan_df["decision"]
+                .value_counts()
+                .rename_axis("decision")
+                .reset_index(),
+                selection=None,
+            ),
+            mo.ui.table(_plan_df, selection=None),
         ]
     )
+    return (example_plan,)
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    ## Generacja przykładów: do wdrożenia
+
+    Wnioski z notebooka 01 (pary rozróżniane po rejestrze, nie po cesze) i ze zbioru `data/datasets/flashcard_examples/`:
+
+    1. Tekst z cechą i bez cechy generujemy **niezależnie**, z tego samego scenariusza lub bodźca (`task`), oba w tym samym potocznym rejestrze pisanym. Nigdy nie przepisujemy jednego w drugi.
+    2. Długości w granicach ±20%.
+    3. Bramka w kodzie: miara fiszki musi różnić się w kierunku fiszki (rejestr `METRICS` z `adhd_screener.metrics`).
+    4. Bramka rejestru: podobna liczba formalnych spójników (ponieważ, następnie, oraz, również, aby, dlatego) w obu tekstach.
+    5. Bez ponawiania prób: para, która nie przejdzie bramek, odpada.
+    6. Zwykły tekst pisany: bez wypełniaczy, pauz i wielokropków (jak w `measure.py`).
+    """)
     return
 
 
 @app.cell
-def _(extracted):
-    extracted
-    return
+def _(example_plan, mo):
+    example_requests = [_row for _row in example_plan if _row["generate"]]
 
+    # TODO: prompt + one LLM call per request (present and absent generated independently),
+    # then the length, METRICS and register gates. No LLM call yet.
 
-@app.cell
-def _():
-    return
-
-
-@app.cell
-def _():
+    mo.md(
+        f"**Fiszki czekające na przykłady:** {len(example_requests)}: "
+        + ", ".join(f"`{_r['measure']}`" for _r in example_requests)
+    )
     return
 
 

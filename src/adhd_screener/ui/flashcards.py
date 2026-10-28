@@ -31,7 +31,6 @@ class Flashcard:
     direction: str = ""
     population: str = ""
     scope: str = ""
-    category: str = ""
     attention_required: bool = False
     quotes: list[str] = field(default_factory=list)
     section: str | None = None
@@ -58,7 +57,6 @@ class Flashcard:
             direction=card.direction,
             population=card.population,
             scope=card.scope,
-            category=card.category,
             attention_required=card.attention_required,
             quotes=card.quotes,
             section=f"fragmenty {chunks}",

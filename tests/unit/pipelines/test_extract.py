@@ -105,7 +105,6 @@ class FakeLLM:
         self,
         dedup_groups: list[list[int]] | None = None,
         *,
-        categorize: Any = 1,
         fail_first: int = 0,
     ) -> None:
         self.responses = {
@@ -115,7 +114,6 @@ class FakeLLM:
                 "explanation": "",
                 "groups": dedup_groups or [],
             },
-            load_prompt("flashcards_categorize"): {"category": categorize},
         }
         self.system_prompts: list[str | None] = []
         self.disable_thinking_flags: list[bool] = []
@@ -152,12 +150,11 @@ def run(
     text: str,
     dedup_groups: list[list[int]] | None = None,
     *,
-    categorize: Any = 1,
     fail_first: int = 0,
     disable_thinking: bool = False,
 ) -> Any:
     pipeline = FlashcardPipeline(
-        llm=FakeLLM(dedup_groups, categorize=categorize, fail_first=fail_first),
+        llm=FakeLLM(dedup_groups, fail_first=fail_first),
         loader=FakeLoader(text),
         chunker=DocumentChunker(max_chars=3000, overlap_sentences=3),
         disable_thinking=disable_thinking,
@@ -212,14 +209,16 @@ def test_pipeline_builds_flashcards_from_own_results_only() -> None:
         "Mierzono średnią liczbę słów w wypowiedzi. "
         "Wartość była wyższa w grupie z ADHD niż w grupie kontrolnej."
     )
-    assert mlu.category == "language_production"
+    assert mlu.metric_id == "MLU"
+    assert mlu.metric_key == ""  # no registered function for MLU
+    assert mlu.example_decision == "unknown"  # no registered function for MLU
 
 
-def test_pipeline_merges_duplicates_reported_by_llm() -> None:
+def test_pipeline_drops_duplicates_reported_by_llm() -> None:
     ctx = run(ARTICLE, dedup_groups=[[0, 1]])
 
     assert len(ctx.flashcards) == 1
-    assert len(ctx.flashcards[0].quotes) == 3
+    assert len(ctx.flashcards[0].quotes) == 2  # the first card, unchanged
 
 
 def test_pipeline_skips_review_articles() -> None:
@@ -265,18 +264,6 @@ def test_pipeline_passes_disable_thinking_to_llm() -> None:
     assert all(llm.disable_thinking_flags)
 
 
-@pytest.mark.parametrize("category", [None, "1", True, -1])
-def test_categorize_falls_back_to_other_for_bad_index(category: Any) -> None:
-    llm = FakeLLM(categorize=category)
-    pipeline = FlashcardPipeline(
-        llm=llm,
-        loader=FakeLoader(ARTICLE),
-        chunker=DocumentChunker(max_chars=3000, overlap_sentences=3),
-    )
-    cards = pipeline._categorize(sample_cards()[:1])
-    assert cards[0].category == "other"
-
-
 def test_deduplicate_ignores_non_int_group_members() -> None:
     llm = FakeLLM(dedup_groups=[["0", 1], [0, True], "bad", [0, 1]])  # type: ignore
     pipeline = FlashcardPipeline(
@@ -286,4 +273,4 @@ def test_deduplicate_ignores_non_int_group_members() -> None:
     )
     cards = pipeline._deduplicate(sample_cards())
     assert len(cards) == 1
-    assert cards[0].quotes == ["qa", "qb"]
+    assert cards[0].quotes == ["qa"]

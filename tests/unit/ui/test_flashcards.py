@@ -42,7 +42,6 @@ SCHEMA = FlashcardSchema(
     source_fragment="L1 was positively correlated.",
     quotes=["L1 was positively correlated.", "Higher L1 in ADHD."],
     chunk_ids=[1, 4],
-    category="discourse_organization",
 )
 
 
@@ -59,7 +58,6 @@ def test_flashcard_card_shows_facts_badge_and_other_quotes() -> None:
     html = flashcard_card(Flashcard.from_schema(SCHEMA))
     assert "↑ więcej" in html
     assert "nasilenie objawów" in html
-    assert "discourse_organization" in html
     assert "Wymaga uwagi" in html
     assert "Inne zdania ze źródła · 1" in html
 
