@@ -70,23 +70,18 @@ def file_row(
 
 
 DIRECTION_LABELS = {"more": "↑ więcej", "less": "↓ mniej"}
-SCOPE_LABELS = {
-    "total_symptoms": "nasilenie objawów",
-    "clinical_group": "grupa ADHD vs kontrolna",
-}
 
 
 def _facts(card: Flashcard) -> str:
     facts = [
         DIRECTION_LABELS.get(card.direction, card.direction),
         card.population,
-        SCOPE_LABELS.get(card.scope, card.scope),
     ]
     return "".join(f'<span class="ds-fact">{escape(f)}</span>' for f in facts if f)
 
 
 def _quotes(card: Flashcard) -> str:
-    others = [q for q in card.quotes if q != card.source_fragment]
+    others = card.quotes[1:]
     if not others:
         return ""
     items = "".join(f'<div class="ds-example">„{escape(q)}”</div>' for q in others)
@@ -102,7 +97,6 @@ def flashcard_card(card: Flashcard) -> str:
     badges = "".join(
         f'<span class="ds-badge">{label}</span>'
         for label, on in (
-            ("Wymaga uwagi", card.attention_required),
             ("Edytowano przez Ciebie", card.edited),
             ("Dodana ręcznie", card.origin == "manual"),
         )
@@ -125,7 +119,7 @@ def flashcard_card(card: Flashcard) -> str:
         f'<div class="ds-facts">{_facts(card)}</div>{feature}'
         f'<p class="ds-def">{escape(card.description)}</p>'
         f'<div class="ds-source"><div class="ds-source-label">{source_label}</div>'
-        f'<div class="ds-source-text">„{escape(card.source_fragment)}”</div>'
+        f'<div class="ds-source-text">„{escape(card.source)}”</div>'
         f"{section}{_quotes(card)}</div>"
     )
 

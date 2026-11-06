@@ -1,7 +1,13 @@
 # uv
 .venv/
 
-data/
+# data: only the norm and the example datasets are tracked
+data/*
+!data/norms/
+!data/datasets/
+data/datasets/*
+!data/datasets/flashcard_examples/
+!data/datasets/synthetic_chat/
 *.db
 *.sqlite
 
@@ -35,3 +41,9 @@ skills-lock.json
 .deepeval/
 .cursor/
 __marimo__/
+
+# PolEmo raw (contains doctors' names; never commit)
+data/external/polemo_raw/
+
+# Experiment outputs
+tools/experiments*/out/

@@ -19,16 +19,23 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 
-from build_norm import load_texts, percentile  # noqa: E402
+from build_norm import load_texts  # noqa: E402
 
-from adhd_screener.analysis import example_decision, match_metric  # noqa: E402
+from adhd_screener.matching import example_decision, match_metric  # noqa: E402
 from adhd_screener.metrics import METRICS, compute_all, tokenize  # noqa: E402
 
 OUT = Path(__file__).resolve().parent / "out"
 META = Path.home() / ".claude/jobs/2c3c7127/tmp/corpora/polemo_raw/meta.tsv"
 KEYS = list(METRICS)
 METRICS_COUNT = {k for k, m in METRICS.items() if m.count is not None}
-REPEAT_MIN = 2  # as in analysis.py
+REPEAT_MIN = 2  # as in norm.py
+
+
+def percentile(values: list[float], p: int) -> float:
+    """Nearest-rank on sorted values (no interpolation)."""
+    ordered = sorted(values)
+    return ordered[round(p / 100 * (len(ordered) - 1))]
+
 PHENOMENA = {
     "l1_sga": "repetition",
     "repetitions_per100": "repetition",
@@ -71,7 +78,7 @@ def cards() -> list[dict]:
                 "direction": r["direction"],
                 "population": r["population"],
                 "decision": decision,
-                "key": match[0] if usable else None,
+                "key": match if usable else None,
             }
         )
     return out

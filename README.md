@@ -144,7 +144,6 @@ Hard hit → auto-drop later rule. Soft band → LLM boolean judge; invalid pars
 | `prompts/extract_rules.txt`                                            | Production extract system prompt (EN instructions; PL user-facing JSON fields)          |
 | `prompts/extract_rules.optimized.txt`                                  | GEPA output slot (currently ≈ identical to baseline)                                    |
 | `prompts/extract_rules_similarity_check.txt`                           | Dedup judge: same symptom? → `{"result": true\|false}`                                  |
-| Inline `GOD_MODEL_INSTRUCTIONS` in `tools/extract_data_preparation.py` | Stricter EN expert prompt + feature matching + atomic multi-rule + Existing Rules dedup |
 
 **Config smell:** `Config.extract_rules_step.system_prompt_path` defaults to `./prompts/rule_prompt.txt` (**missing**). Runtime `ExtractRulesStep` hard-defaults to `./prompts/extract_rules.txt`.
 
@@ -152,57 +151,6 @@ Hard hit → auto-drop later rule. Soft band → LLM boolean judge; invalid pars
 
 ## Evaluation & prompt optimization
 
-### Golden dataset pipeline (`tools/extract_data_preparation.py`)
-
-| Step    | Command / action                   | Output                                                                                  |
-| ------- | ---------------------------------- | --------------------------------------------------------------------------------------- |
-| Propose | `propose --path … --features …`    | `data/datasets/extract/review/<article_id>.json` — one queue per article                |
-| Review  | Edit queue JSON by hand            | Set each record `status` to `approved` or `rejected`; optionally set `reviewed_output`  |
-| Refresh | `refresh --queue … --from-chunk N` | Recomputes `existing_rules` from earlier decisions; re-proposes later `pending`/`error` |
-| Export  | `export --overwrite`               | `golden_dataset.jsonl` + `golden_manifest.json`                                         |
-
-**Review contract (per chunk record):**
-
-- `input` — chunk text
-- `existing_rules` — `[{name, description}, …]` already accepted earlier **in this article only**
-- `proposed_output` — Gemini suggestion (`ExtractRulesResponse`)
-- `reviewed_output` — optional human override; export prefers this over `proposed_output`
-- `status` — `pending` \| `approved` \| `rejected` \| `error`
-- Model failure → `error` (never treated as an empty golden)
-
-**Export rules:**
-
-- Article is exported only when every chunk is `approved` or `rejected`.
-- Approved chunks become goldens; rejected chunks are skipped but do not add to later `existing_rules`.
-- Document-level `split`: whole article → `train` or `holdout` (see manifest).
-- Balancing: keep **all** goldens with `rules` non-empty; randomly subsample empty (`rules == []`) down to that count (`--balance-seed`). Review queues are never trimmed.
-
-**Exported golden line:**
-
-```json
-{
-    "article_id": "…",
-    "chunk_index": 0,
-    "input": "<chunk>",
-    "existing_rules": [{ "name": "…", "description": "…" }],
-    "expected_output": { "explanation": "…", "rules": [/* 0..N RuleSchema */] },
-    "split": "train"
-}
-```
-
-`golden_manifest.json` is audit-only (article → split, before/after balance counts). GEPA does not load it.
-
-### Prompt optimization (`tools/prompt_optimalization.py`)
-
-| Setting     | Behaviour                                                                                          |
-| ----------- | -------------------------------------------------------------------------------------------------- |
-| Dataset     | `data/datasets/extract/golden_dataset.jsonl` (default)                                             |
-| Split       | `--split train` by default (`holdout` / `all` available)                                           |
-| Target call | Local Gemma via `LLMClient`; prompt built with `build_extract_chunk_prompt(chunk, existing_rules)` |
-| Judge       | OpenAI `gpt-4o-mini` GEval (`--model`); JsonCorrectness skipped to cut cost                        |
-| Defaults    | iterations 20, minibatch 4, pareto 8, patience 8                                                   |
-
-Pytest DeepEval harness under `tests/evals/` is still WIP and may not yet consume `existing_rules` / full multi-rule expected output.
 
 ---
 
@@ -262,7 +210,6 @@ Prioritize by leverage against current code:
 - Fix dead `rule_prompt.txt` config path.
 - Decide Qdrant: implement or drop dependency.
 - Sync temperature defaults (0.0 vs 0.1).
-- Wire poe `extract_data_preparation` with required `--features`.
 
 ---
 
@@ -282,31 +229,6 @@ uv run ruff format .
 uv run pytest
 ```
 
-Golden dataset + GEPA (needs `GEMINI_API_KEY`/`GOOGLE_API_KEY` for propose/refresh;
-`OPENAI_API_KEY` for GEPA judge; local Gemma server for the target model):
-
-```bash
-# 1) Proposals → one JSON queue per article
-uv run python -m tools.extract_data_preparation propose \
-  --path ./data/articles --features ./data/features.json
-
-# 2) Review each data/datasets/extract/review/<article>.json
-#    For every record set status to approved or rejected.
-#    To fix a proposal: set reviewed_output, then status=approved.
-#    If you changed an earlier chunk, refresh later ones:
-# uv run python -m tools.extract_data_preparation refresh \
-#   --queue data/datasets/extract/review/<article>.json --from-chunk N
-
-# 3) Export approved goldens (skips articles still pending/error)
-uv run python -m tools.extract_data_preparation export --overwrite
-# → data/datasets/extract/golden_dataset.jsonl
-# → data/datasets/extract/golden_manifest.json
-
-# 4) Optimize system prompt on split=train (passes existing_rules to the target)
-uv run python -m tools.prompt_optimalization \
-  --output prompts/extract_rules.optimized.txt
-```
-
 ---
 
 ## Key source files (index)
@@ -321,8 +243,6 @@ uv run python -m tools.prompt_optimalization \
 | `src/adhd_screener/schemas.py`               | Rule / response models                                          |
 | `prompts/extract_rules.txt`                  | Extract system prompt                                           |
 | `prompts/extract_rules_similarity_check.txt` | Dedup judge                                                     |
-| `tools/extract_data_preparation.py`          | GOD propose / refresh / export (review queues → goldens)        |
-| `tools/prompt_optimalization.py`             | GEPA on exported goldens (`split=train`, with `existing_rules`) |
 | `tests/evals/`                               | DeepEval extract evals (WIP vs new golden shape)                |
 | `data/datasets/extract/review/`              | Per-article human review queues                                 |
 | `data/datasets/extract/golden_dataset.jsonl` | Exported goldens for GEPA                                       |

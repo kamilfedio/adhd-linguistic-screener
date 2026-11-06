@@ -4,7 +4,6 @@ from pathlib import Path
 from adhd_screener.clients import LLMClient
 from adhd_screener.config import Config
 from adhd_screener.pipelines import FlashcardPipeline
-from adhd_screener.services import DocumentChunker, DocumentLoader
 from adhd_screener.ui.assistant import MAX_COMPLETION_TOKENS, FlashcardAssistant
 from adhd_screener.ui.flashcards import Flashcard
 
@@ -29,18 +28,7 @@ class Backend:
             max_completion_tokens=MAX_COMPLETION_TOKENS,
             disable_thinking=config.extract_rules_step.disable_thinking,
         )
-        self._pipeline = FlashcardPipeline(
-            llm=llm,
-            loader=DocumentLoader(
-                save_path=config.document_loader.save_path,
-                save_raw_path=config.document_loader.raw_path,
-            ),
-            chunker=DocumentChunker(
-                max_chars=config.document_chunker.chunk_size,
-                overlap_sentences=config.document_chunker.chunk_overlap,
-            ),
-            disable_thinking=config.extract_rules_step.disable_thinking,
-        )
+        self._pipeline = FlashcardPipeline.from_config(config, llm)
 
     def extract(self, path: Path) -> ExtractionResult:
         ctx = self._pipeline.run(path)

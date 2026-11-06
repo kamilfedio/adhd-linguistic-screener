@@ -512,7 +512,6 @@ def normalize_sentence(sentence: str) -> str:
 
 
 def make_unit(text: str, start: int, end: int, section: str | None) -> _TextUnit:
-    # Trim the span to its first and last non-whitespace character.
     end = start + len(text[start:end].rstrip())
     start = end - len(text[start:end].lstrip())
     return _TextUnit(normalize_sentence(text[start:end]), start, end, section)

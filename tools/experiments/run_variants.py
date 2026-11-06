@@ -27,7 +27,7 @@ from common import (
     wilson,
 )
 
-from adhd_screener.analysis import match_metric
+from adhd_screener.matching import match_metric
 
 N_SPLITS = 20
 
@@ -50,8 +50,7 @@ def null_stats(var, norm, recs, sc):
 
 
 def target_key(measure: str):
-    m = match_metric(measure, [])
-    return m[0] if m else None
+    return match_metric(measure, [])
 
 
 def main() -> None:

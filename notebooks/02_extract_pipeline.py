@@ -663,7 +663,7 @@ def _(mo):
 
     1. `speech_only`: zjawisko mowy (przerwy, tempo), dokładne dopasowanie nazwy. W tekście pisanym nie da się go pokazać, więc **nie generujemy**.
     2. `needs_annotation`: miara wymaga ręcznej anotacji (np. gęstość grafu fabuły), więc **nie generujemy**.
-    3. `match_metric` szuka funkcji w rejestrze: najpierw dokładna nazwa (`metric_id` lub alias z glosariusza = nazwa lub alias funkcji), a gdy jej brak, BM25 z progiem 5 jako podpowiedź (kolumna `match` = `bm25`, do potwierdzenia przez lekarza). Ewaluacja: `docs/eval_metrics_matching_2026-10-20.md`.
+    3. `match_metric` szuka funkcji w rejestrze: najpierw dokładna nazwa (`metric_id` lub alias z glosariusza = nazwa lub alias funkcji), a gdy jej brak, fiszka nie ma funkcji. Ewaluacja: `docs/eval_metrics_matching_2026-10-20.md`.
        - `computed`: funkcja jest, wartość liczy kod, więc **nie generujemy**;
        - `judged`: funkcja liczy kandydatów, a LLM ocenia, czy były niezamierzone, więc **generujemy**.
     4. `unknown`: nie ma funkcji, więc **generujemy**, a wynik analizy będzie oznaczony „oszacowanie LLM, brak funkcji”. Te wiersze to lista brakujących funkcji.
@@ -675,8 +675,10 @@ def _(mo):
 
 @app.cell
 def _(mo, pd):
-    from adhd_screener.analysis import GENERATE_EXAMPLES, example_decision, match_metric
+    from adhd_screener.matching import example_decision, match_metric
     from adhd_screener.metrics import METRICS
+
+    GENERATE_EXAMPLES = {"judged", "unknown"}  # decisions that get generated examples
 
     mo.ui.table(
         pd.DataFrame(
@@ -708,12 +710,11 @@ def _(
     for _card in deduplicated:
         _aliases = glossary[_card["metric_id"]]["aliases"]
         _decision = example_decision(_card["metric_id"], _aliases)
-        _match = match_metric(_card["metric_id"], _aliases) or (None, None)
+        _key = match_metric(_card["metric_id"], _aliases)
         example_plan.append(
             {
                 **_card,
-                "metric_key": _match[0],
-                "match": _match[1],
+                "metric_key": _key,
                 "decision": _decision,
                 "generate": _decision in GENERATE_EXAMPLES,
             }
@@ -724,7 +725,6 @@ def _(
             "metric_id",
             "direction",
             "metric_key",
-            "match",
             "decision",
             "generate",
         ]

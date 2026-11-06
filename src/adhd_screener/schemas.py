@@ -29,12 +29,6 @@ class FlashcardSchema(BaseModel):
     measure: str
     direction: Literal["more", "less"]
     population: str
-    scope: str
-    attention_required: bool
     description: str
-    source_fragment: str
     quotes: list[str]
-    chunk_ids: list[int]
     metric_id: str = ""
-    metric_key: str = ""  # registered function, "" when none matches
-    example_decision: str = "unknown"

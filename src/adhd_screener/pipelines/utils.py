@@ -133,7 +133,6 @@ def is_literature_review_attribution(source_fragment: str) -> bool:
 
 
 def norm_metric_name(name: str) -> str:
-    """'Filled-Pauses' and 'filled_pause' become the same key."""
     words = name.casefold().replace("_", " ").replace("-", " ").split()
     return " ".join(word.removesuffix("s") for word in words)
 
@@ -141,7 +140,6 @@ def norm_metric_name(name: str) -> str:
 def merge_glossary(
     glossary: dict[str, Metric], alias_to_id: dict[str, str], metrics: list[Metric]
 ) -> None:
-    """Add metrics found in one chunk. Known names are mapped to the known id."""
     for metric in metrics:
         metric_id = alias_to_id.get(norm_metric_name(metric.id), metric.id)
         names = {norm_metric_name(n) for n in [metric.id, *metric.aliases]}
@@ -202,7 +200,6 @@ def is_hedged(quote: str) -> bool:
 
 
 def is_own_result(statement: Statement) -> bool:
-    """Results and abstract count; front matter and discussion need an own-study cue."""
     if statement.zone in ("results", "abstract"):
         return True
     if statement.zone in ("front", "discussion"):
@@ -211,7 +208,6 @@ def is_own_result(statement: Statement) -> bool:
 
 
 def majority[T](values: Sequence[T]) -> T:
-    """Most common value; a tie goes to the one seen first."""
     return max(dict.fromkeys(values), key=values.count)
 
 

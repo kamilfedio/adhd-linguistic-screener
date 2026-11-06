@@ -19,7 +19,6 @@ dependencies = [
     "pydantic-settings>=2.15.0",
     "python-dotenv>=1.2.2",
     "qdrant-client>=1.19.0",
-    "rank-bm25>=0.2.2",
     "sentence-transformers>=5.7.0",
     "streamlit>=1.65.0",
     "torchvision>=0.28.0",
@@ -62,14 +61,14 @@ packages = ["src/adhd_screener"]
 [tool.ruff]
 target-version = "py312"
 line-length = 88
-extend-exclude = ["notebooks"]
+extend-exclude = ["notebooks", "tools/experiments*"]  # throwaway scripts
 
 [tool.ruff.lint]
 select = ["E","W","F","I","B","UP","S","PT","T20","N" ]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**/*.py" = ["S101"]
-"src/adhd_screener/metrics.py" = ["E501"]  # Polish word lists
+"src/adhd_screener/wordlists.py" = ["E501"]  # Polish word lists
 
 [tool.ruff.format]
 quote-style = "double"
@@ -129,13 +128,6 @@ args=[
     {name="output"},
 ]
 script = "adhd_screener.pipelines.extract"
-
-[tool.poe.tasks.extract_data_preparation]
-args=[
-    {name="path", default="./data/articles"},
-    {name="output", default="./data/datasets/extract"},
-]
-cmd = "python -m tools.extract_data_preparation --path \"${path}\" --output \"${output}\""
 
 [tool.poe.tasks.ui]
 cmd = "streamlit run src/adhd_screener/ui/app.py"

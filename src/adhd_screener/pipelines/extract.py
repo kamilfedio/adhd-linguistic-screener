@@ -1,5 +1,4 @@
 import json
-from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -7,8 +6,8 @@ from typing import Any, Literal
 from loguru import logger
 from pydantic import ValidationError
 
-from adhd_screener.analysis import example_decision, match_metric
-from adhd_screener.clients.llm import CompletionError
+from adhd_screener.clients.llm import CompletionError, LLMClient
+from adhd_screener.config import Config
 from adhd_screener.schemas import FlashcardSchema, Metric, Statement
 from adhd_screener.services import DocumentChunk, DocumentChunker, DocumentLoader
 
@@ -38,8 +37,6 @@ SCOPES = ("total_symptoms", "clinical_group")
 
 @dataclass
 class ExtractionContext:
-    """Results of every stage, kept for debugging."""
-
     text: str = ""
     chunks: list[DocumentChunk] = field(default_factory=list)
     glossary: dict[str, Metric] = field(default_factory=dict)
@@ -65,6 +62,28 @@ class FlashcardPipeline:
             for name in ("glossary", "label", "dedup")
         }
 
+    @classmethod
+    def from_config(
+        cls, config: Config, llm: SupportsLLMAsk | None = None
+    ) -> "FlashcardPipeline":
+        return cls(
+            llm=llm
+            or LLMClient(
+                url=config.open_ai.url,
+                api_key=config.open_ai.api_key.get_secret_value(),
+                model=config.open_ai.model,
+            ),
+            loader=DocumentLoader(
+                save_path=config.document_loader.save_path,
+                save_raw_path=config.document_loader.raw_path,
+            ),
+            chunker=DocumentChunker(
+                max_chars=config.document_chunker.chunk_size,
+                overlap_sentences=config.document_chunker.chunk_overlap,
+            ),
+            disable_thinking=config.extract_rules_step.disable_thinking,
+        )
+
     def run(self, path: Path) -> ExtractionContext:
         ctx = ExtractionContext(text=self._loader.load(path))
         ctx.chunks = self._chunker.chunk(ctx.text)
@@ -84,16 +103,6 @@ class FlashcardPipeline:
 
         ctx.flashcards = self._deduplicate(cards)
         logger.info("Pipeline: {} flashcards after deduplication", len(ctx.flashcards))
-
-        for card in ctx.flashcards:
-            aliases = ctx.glossary[card.metric_id].aliases
-            match = match_metric(card.metric_id, aliases)
-            card.metric_key = match[0] if match else ""
-            card.example_decision = example_decision(card.metric_id, aliases)
-        logger.info(
-            "Pipeline: example decisions {}",
-            dict(Counter(c.example_decision for c in ctx.flashcards)),
-        )
         return ctx
 
     def _ask_json(
@@ -194,7 +203,7 @@ class FlashcardPipeline:
         candidates: list[Statement] = []
         for s in statements:
             key = (s.metric_id, " ".join(s.quote.casefold().split()))
-            if key in seen:  # chunk overlap repeats sentences
+            if key in seen:
                 continue
             seen.add(key)
             if (
@@ -222,7 +231,6 @@ class FlashcardPipeline:
         cards: list[FlashcardSchema] = []
         for (metric_id, population), items in groups.items():
             effect = majority([s.effect for s in items])
-            attention_required = any(s.effect != effect for s in items)
             items = [s for s in items if s.effect == effect]
             metric = glossary[metric_id]
             direction = DIRECTIONS[effect]
@@ -233,12 +241,8 @@ class FlashcardPipeline:
                     measure=f"{metric.name_pl} ({metric_id})",
                     direction=direction,
                     population=population,
-                    scope=scope,
-                    attention_required=attention_required,
                     description=describe(metric, scope, direction),
-                    source_fragment=items[0].quote,
                     quotes=[s.quote for s in items],
-                    chunk_ids=sorted({s.chunk_index for s in items}),
                     metric_id=metric_id,
                 )
             )
@@ -293,31 +297,12 @@ class FlashcardPipeline:
 if __name__ == "__main__":
     from argparse import ArgumentParser
 
-    from adhd_screener.clients import LLMClient
-    from adhd_screener.config import Config
-
     parser = ArgumentParser()
     parser.add_argument("--path", type=Path, required=True)
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
 
-    config = Config()
-    pipeline = FlashcardPipeline(
-        llm=LLMClient(
-            url=config.open_ai.url,
-            api_key=config.open_ai.api_key.get_secret_value(),
-            model=config.open_ai.model,
-        ),
-        loader=DocumentLoader(
-            save_path=config.document_loader.save_path,
-            save_raw_path=config.document_loader.raw_path,
-        ),
-        chunker=DocumentChunker(
-            max_chars=config.document_chunker.chunk_size,
-            overlap_sentences=config.document_chunker.chunk_overlap,
-        ),
-        disable_thinking=config.extract_rules_step.disable_thinking,
-    )
+    pipeline = FlashcardPipeline.from_config(Config())
     flashcards = pipeline.run(args.path).flashcards
     lines = [card.model_dump_json() for card in flashcards]
     if args.output:

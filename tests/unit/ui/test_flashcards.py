@@ -22,7 +22,7 @@ def _card(card_id: str, status: FlashcardStatus = "staged") -> Flashcard:
     return Flashcard(
         id=card_id,
         description=f"opis {card_id}",
-        source_fragment="źródło",
+        quotes=["źródło"],
         status=status,
     )
 
@@ -36,12 +36,8 @@ SCHEMA = FlashcardSchema(
     measure="pętle jednego węzła (L1)",
     direction="more",
     population="adult",
-    scope="total_symptoms",
-    attention_required=True,
     description="Mierzono pętle.",
-    source_fragment="L1 was positively correlated.",
     quotes=["L1 was positively correlated.", "Higher L1 in ADHD."],
-    chunk_ids=[1, 4],
 )
 
 
@@ -49,23 +45,18 @@ def test_from_schema_keeps_card_fields() -> None:
     card = Flashcard.from_schema(SCHEMA)
     assert card.id == "pętle-jednego-węzła-l1-more-adult"
     assert card.title == "pętle jednego węzła (L1)"
-    assert card.section == "fragmenty 2, 5"
-    assert card.attention_required
+    assert card.source == "L1 was positively correlated."
     assert card.status == "staged"
 
 
-def test_flashcard_card_shows_facts_badge_and_other_quotes() -> None:
+def test_flashcard_card_shows_facts_and_other_quotes() -> None:
     html = flashcard_card(Flashcard.from_schema(SCHEMA))
     assert "↑ więcej" in html
-    assert "nasilenie objawów" in html
-    assert "Wymaga uwagi" in html
     assert "Inne zdania ze źródła · 1" in html
 
 
 def test_flashcard_card_escapes_user_text() -> None:
-    card = Flashcard(
-        id="x", description="<script>alert(1)</script>", source_fragment="a&b"
-    )
+    card = Flashcard(id="x", description="<script>alert(1)</script>", quotes=["a&b"])
     html = flashcard_card(card)
     assert "<script>" not in html
     assert "a&amp;b" in html

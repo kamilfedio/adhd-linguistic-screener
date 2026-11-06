@@ -169,24 +169,16 @@ def sample_cards() -> list[FlashcardSchema]:
             measure="a",
             direction="more",
             population="adult",
-            scope="clinical_group",
-            attention_required=False,
             description="da",
-            source_fragment="qa",
             quotes=["qa"],
-            chunk_ids=[0],
         ),
         FlashcardSchema(
             feature="f",
             measure="b",
             direction="more",
             population="adult",
-            scope="clinical_group",
-            attention_required=False,
             description="db",
-            source_fragment="qb",
             quotes=["qb"],
-            chunk_ids=[1],
         ),
     ]
 
@@ -202,7 +194,6 @@ def test_pipeline_builds_flashcards_from_own_results_only() -> None:
     }
     mlu = ctx.flashcards[0]
     assert mlu.direction == "more"
-    assert mlu.attention_required
     assert mlu.population == "adult"
     assert len(mlu.quotes) == 2
     assert mlu.description == (
@@ -210,8 +201,6 @@ def test_pipeline_builds_flashcards_from_own_results_only() -> None:
         "Wartość była wyższa w grupie z ADHD niż w grupie kontrolnej."
     )
     assert mlu.metric_id == "MLU"
-    assert mlu.metric_key == ""  # no registered function for MLU
-    assert mlu.example_decision == "unknown"  # no registered function for MLU
 
 
 def test_pipeline_drops_duplicates_reported_by_llm() -> None:

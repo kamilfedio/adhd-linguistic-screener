@@ -1,86 +1,38 @@
-"""Linguistic measures computed in code. Each function returns a raw value.
-
-Functions know nothing about flashcards: `analysis.py` matches them to flashcards
-by name (BM25) and compares the value with a norm.
-"""
-
 import re
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Collection
+from dataclasses import dataclass, replace
+from typing import Literal
 
-WORD_RE = re.compile(r"[a-ząćęłńóśźż]+")
-# Written self-corrections ("w prawo, znaczy w lewo", "a nie, najpierw", "sorry").
+from adhd_screener.spans import Result, Span
+from adhd_screener.tokens import tokenize, tokenize_offsets
+from adhd_screener.wordlists import COHESIVE, FUNCTION_WORDS
+
 REPAIR_RE = re.compile(
     r"(,\s*znaczy\b|\ba nie,|\bsorry\b|\btfu\b|\bczekaj\b|\bpoprawka\b)", re.IGNORECASE
 )
-# Approximation of POS tags with word lists (Frontiers 2025 used udpipe).
-FUNCTION_WORDS = set(
-    """
-w we z ze na do od o po za przed pod nad przez przy u dla bez między ku obok koło około zamiast
-według oprócz wśród spod znad zza sprzed poza ponad
-i a ale albo lub czy ani oraz lecz więc bo że żeby aby gdy kiedy jak jeśli jeżeli choć chociaż
-gdyby skoro nie się tak no już jeszcze też także tylko nawet chyba może niech by bym byś właśnie
-jednak przecież sobie aż niby jakby
-ja mnie mi mną ty ciebie cię tobie ci tobą on go jego niego jemu mu nim ona jej niej ją nią
-ono je oni one ich nich im nimi my nas nam nami wy was wam wami
-ten ta to te tego tej tym temu tę tą tych tymi taki taka takie takiego takiej takim takich
-takimi tamten tamta tamto mój moja moje mojego mojej moim moich mojemu moją moimi
-swój swoja swoje swojego swojej swoim swoich swoją nasz nasza nasze naszego naszej naszym
-naszych wasz jakiś jakaś jakieś jakiegoś jakiejś jakimś jakichś który która które którego
-której którym których którą co czego czemu czym kto kogo komu kim coś czegoś ktoś kogoś
-każdy każda każde wszystko wszyscy wszystkie wszystkich cały cała całe całej całą całym
-tam tu tutaj wtedy potem później teraz gdzie stąd stamtąd tędy dlatego zawsze nigdy znowu
-znów trochę bardzo
-jest są był była było byli były być będzie będą byłem byłam jestem jesteś jesteśmy
-""".split()
-)
-# Pronouns, adverbs, determiners and coordinating conjunctions (Frontiers 2025).
-COHESIVE = set(
-    """
-ja mnie mi mną ty ciebie cię tobie ci tobą on go jego niego jemu mu nim ona jej niej ją nią
-ono je oni one ich nich im nimi my nas nam nami wy was wam wami się sobie
-który która które którego której którym których którą co czego czemu czym kto kogo komu kim
-coś czegoś ktoś kogoś
-ten ta to te tego tej tym temu tę tą tych tymi taki taka takie takiego takiej takim takich
-takimi tamten tamta tamto mój moja moje mojego mojej moim moich mojemu moją moimi
-swój swoja swoje swojego swojej swoim swoich swoją nasz nasza nasze naszego naszej naszym
-naszych jakiś jakaś jakieś jakiegoś jakiejś jakimś jakichś każdy każda każde wszystko
-wszyscy wszystkie wszystkich cały cała całe całej całą całym
-tam tu tutaj wtedy potem później teraz już jeszcze też także znowu znów bardzo trochę tak
-dlatego zawsze nigdy stamtąd
-i a ale albo lub czy oraz lecz ani więc
-""".split()
-)
 
-# Measures that have no function by nature. Matched by exact name in analysis.py.
-SPEECH_ONLY = (
-    "unfilled pauses",
-    "silent pauses",
-    "filled pauses",
-    "pauses",
-    "pause duration",
-    "speech rate",
-    "articulation rate",
-)
-NEEDS_ANNOTATION = ("density index", "plot density")
+Direction = Literal["more", "less"]
+NORM_MIN_WORDS, NORM_MAX_WORDS = 60, 300
 
 
-def tokenize(text: str) -> list[str]:
-    return WORD_RE.findall(text.lower())
+def sga_ranges(n: int, size: int = 30, step: int = 15) -> list[tuple[int, int]]:
+    if n <= size:
+        return [(0, n)]
+    out = [(i, i + size) for i in range(0, n - size + 1, step)]
+    if (n - size) % step:
+        out.append((n - size, n))
+    return out
 
 
-def sga_windows(words: list[str], size: int = 30, step: int = 15) -> list[list[str]]:
-    """Coelho 2021: moving windows of 30 words with 50% overlap."""
-    if len(words) <= size:
-        return [words]
-    out = [words[i : i + size] for i in range(0, len(words) - size + 1, step)]
-    if (len(words) - size) % step:
-        out.append(words[-size:])
+def segment_ranges(n: int, seg: int = 50) -> list[tuple[int, int]]:
+    out = [(i, min(i + seg, n)) for i in range(0, n, seg)]
+    if len(out) > 1 and out[-1][1] - out[-1][0] < seg // 2:
+        last = out.pop()
+        out[-1] = (out[-1][0], last[1])
     return out
 
 
 def largest_scc(words: list[str]) -> int:
-    """Size of the largest strongly connected component of the word graph (Tarjan)."""
     graph: dict[str, set[str]] = {w: set() for w in words}
     for a, b in zip(words, words[1:], strict=False):
         graph[a].add(b)
@@ -111,31 +63,32 @@ def largest_scc(words: list[str]) -> int:
     return best
 
 
-def repetitions(words: list[str]) -> int:
-    """Immediate repeats of a word or a two-word string ("ten ten", "w lewo w lewo")."""
-    n, i = 0, 1
+def repeat_ranges(words: list[str]) -> list[tuple[int, int]]:
+    out: list[tuple[int, int]] = []
+    i = 1
     while i < len(words):
         if words[i] == words[i - 1]:
-            n, i = n + 1, i + 1
+            out.append((i - 1, i))
+            i += 1
         elif i >= 3 and words[i - 3 : i - 1] == words[i - 1 : i + 1]:
-            n, i = n + 1, i + 2
+            out.append((i - 3, i))
+            i += 2
         else:
             i += 1
-    return n
+    return out
 
 
 def immediate_repeats(text: str) -> int:
-    """Pairs of the same word in a row ("do do"), the raw count behind L1."""
     words = tokenize(text)
     return sum(a == b for a, b in zip(words, words[1:], strict=False))
 
 
 def repetition_count(text: str) -> int:
-    return repetitions(tokenize(text))
+    return len(repeat_ranges(tokenize(text)))
 
 
 def disfluency_count(text: str) -> int:
-    return repetitions(tokenize(text)) + len(REPAIR_RE.findall(text))
+    return repetition_count(text) + len(REPAIR_RE.findall(text))
 
 
 def word_count(text: str) -> float:
@@ -143,52 +96,118 @@ def word_count(text: str) -> float:
 
 
 def l1_sga(text: str) -> float:
-    wins = sga_windows(tokenize(text))
+    words = tokenize(text)
+    wins = [words[a:b] for a, b in sga_ranges(len(words))]
     return sum(sum(a == b for a, b in zip(w, w[1:], strict=False)) for w in wins) / len(
         wins
     )
 
 
 def lsc_sga(text: str) -> float:
-    wins = sga_windows(tokenize(text))
+    words = tokenize(text)
+    wins = [words[a:b] for a, b in sga_ranges(len(words))]
     return sum(largest_scc(w) for w in wins) / len(wins)
+
+
+def sliding_ranges(n: int, size: int) -> list[tuple[int, int]]:
+    return [(i, i + size) for i in range(n - size + 1)] if n >= size else [(0, n)]
+
+
+def type_token_ratio(words: list[str]) -> float:
+    return len(set(words)) / len(words)
 
 
 def mattr50(text: str, window: int = 50) -> float:
     words = tokenize(text)
-    if len(words) < window:
-        return len(set(words)) / len(words)
     ratios = [
-        len(set(words[i : i + window])) / window for i in range(len(words) - window + 1)
+        type_token_ratio(words[a:b]) for a, b in sliding_ranges(len(words), window)
     ]
     return sum(ratios) / len(ratios)
 
 
 def ald(text: str, seg: int = 50) -> float:
     words = tokenize(text)
-    segs = [words[i : i + seg] for i in range(0, len(words), seg)]
-    if len(segs) > 1 and len(segs[-1]) < seg // 2:
-        last = segs.pop()
-        segs[-1] = segs[-1] + last
+    segs = [words[a:b] for a, b in segment_ranges(len(words), seg)]
     return sum(sum(w not in FUNCTION_WORDS for w in s) / len(s) for s in segs) / len(
         segs
     )
 
 
-def repetitions_per100(text: str) -> float:
-    words = tokenize(text)
-    return 100 * repetitions(words) / len(words)
+def cohesion_count(text: str) -> int:
+    return sum(w in COHESIVE for w in tokenize(text))
 
 
-def disfluencies_per100(text: str) -> float:
-    """Written text has no pauses, so only repetitions and repairs are counted."""
-    words = tokenize(text)
-    return 100 * (repetitions(words) + len(REPAIR_RE.findall(text))) / len(words)
+def per100(count: Callable[[str], int]) -> Callable[[str], float]:
+    return lambda text: 100 * count(text) / word_count(text)
 
 
-def cohesion_per100(text: str) -> float:
-    words = tokenize(text)
-    return 100 * sum(w in COHESIVE for w in words) / len(words)
+def no_spans(text: str, direction: Direction = "more") -> list[Span]:
+    return []
+
+
+def l1_spans(text: str, direction: Direction = "more") -> list[Span]:
+    toks = tokenize_offsets(text)
+    return [
+        Span(a.start, b.end, "repeat", "")
+        for a, b in zip(toks, toks[1:], strict=False)
+        if a.text == b.text
+    ]
+
+
+def repeat_spans(text: str, direction: Direction = "more") -> list[Span]:
+    toks = tokenize_offsets(text)
+    ranges = repeat_ranges([t.text for t in toks])
+    return [Span(toks[a].start, toks[b].end, "repeat", "") for a, b in ranges]
+
+
+def disfluency_spans(text: str, direction: Direction = "more") -> list[Span]:
+    repairs = [Span(m.start(), m.end(), "repair", "") for m in REPAIR_RE.finditer(text)]
+    return repeat_spans(text) + repairs
+
+
+def extreme_window(
+    text: str,
+    ranges: Callable[[int], list[tuple[int, int]]],
+    score: Callable[[list[str]], float],
+    largest: bool = False,
+) -> list[Span]:
+    toks = tokenize_offsets(text)
+    words = [t.text for t in toks]
+    wins = ranges(len(words))
+    scores = [score(words[a:b]) for a, b in wins]
+    a, b = wins[scores.index(max(scores) if largest else min(scores))]
+    return [Span(toks[a].start, toks[b - 1].end, "region", "")]
+
+
+def mattr_region(text: str, direction: Direction) -> list[Span]:
+    return extreme_window(
+        text,
+        lambda n: sliding_ranges(n, 50),
+        type_token_ratio,
+        direction == "more",
+    )
+
+
+def share_region(
+    words: Collection[str], inside: bool
+) -> Callable[[str, Direction], list[Span]]:
+    def region(text: str, direction: Direction) -> list[Span]:
+        return extreme_window(
+            text,
+            segment_ranges,
+            lambda w: sum((x in words) == inside for x in w) / len(w),
+            direction == "more",
+        )
+
+    return region
+
+
+ald_region = share_region(FUNCTION_WORDS, inside=False)
+cohesion_region = share_region(COHESIVE, inside=True)
+
+
+def lsc_region(text: str, direction: Direction) -> list[Span]:
+    return extreme_window(text, sga_ranges, largest_scc, direction == "more")
 
 
 @dataclass(frozen=True)
@@ -198,11 +217,12 @@ class MetricSpec:
     formula: str
     source: str
     min_words: int
-    fidelity: str  # "wierna" | "przybliżenie"
-    aliases: tuple[str, ...]  # English names, used by BM25 to find flashcards
-    judged: bool = False  # code counts candidates, the LLM judges them
-    # Rare events (~5% of PolEmo texts have any) have all percentiles at 0, so the
-    # band comes from a raw count instead: `analysis.REPEAT_MIN` or more is "more".
+    fidelity: str
+    aliases: tuple[str, ...]
+    phenomenon: str
+    evidence: Callable[[str, Direction], list[Span]]
+    context_only: bool = False
+    judged: bool = False
     count: Callable[[str], int] | None = None
     note: str = ""
 
@@ -225,6 +245,9 @@ METRICS = {
             "total words produced",
             "productivity",
         ),
+        phenomenon="length",
+        evidence=no_spans,
+        context_only=True,
         note="Wartość zależy od zadania i długości wypowiedzi.",
     ),
     "l1_sga": MetricSpec(
@@ -235,6 +258,8 @@ METRICS = {
         30,
         "przybliżenie",
         ("L1", "loops of one node", "single node loops"),
+        phenomenon="repetition",
+        evidence=l1_spans,
         count=immediate_repeats,
         note="SpeechGraphs nie jest odtworzony 1:1 (tokenizacja, liczenie pętli).",
     ),
@@ -246,6 +271,8 @@ METRICS = {
         30,
         "przybliżenie",
         ("LSC", "largest strongly connected component"),
+        phenomenon="lsc",
+        evidence=lsc_region,
         note="Jak L1; LSC rośnie z liczbą powrotów do tych samych słów.",
     ),
     "mattr50": MetricSpec(
@@ -256,6 +283,8 @@ METRICS = {
         50,
         "wierna",
         ("MATTR", "moving average type token ratio", "lexical diversity"),
+        phenomenon="mattr",
+        evidence=mattr_region,
         note="Bez lematyzacji: polska fleksja zawyża liczbę typów.",
     ),
     "ald": MetricSpec(
@@ -266,49 +295,68 @@ METRICS = {
         50,
         "przybliżenie",
         ("ALD", "average lexical density", "lexical density"),
+        phenomenon="function_words",
+        evidence=ald_region,
+        context_only=True,
         note="Słowa treściowe z listy słów funkcyjnych zamiast tagera POS (udpipe).",
     ),
     "repetitions_per100": MetricSpec(
         "powtórzenia na 100 słów",
-        repetitions_per100,
+        per100(repetition_count),
         "100 × (bezpośrednie powtórzenia słowa lub 2 słów) / N",
         "Engelhardt 2011",
         1,
         "przybliżenie",
         ("repetitions", "word repetitions"),
+        phenomenon="repetition",
+        evidence=repeat_spans,
         judged=True,
         count=repetition_count,
         note="Kod nie wie, czy powtórzenie było niezamierzone.",
     ),
     "disfluencies_per100": MetricSpec(
         "dysfluencje na 100 słów",
-        disfluencies_per100,
+        per100(disfluency_count),
         "100 × (powtórzenia + naprawy) / N",
         "Engelhardt 2011",
         1,
         "przybliżenie",
         ("disfluencies", "disfluency", "repairs", "self corrections"),
+        phenomenon="repetition",
+        evidence=disfluency_spans,
         judged=True,
         count=disfluency_count,
         note="W tekście pisanym brak pauz; naprawy z wyrażeń regularnych.",
     ),
     "cohesion_per100": MetricSpec(
         "środki spójności na 100 słów",
-        cohesion_per100,
+        per100(cohesion_count),
         "100 × (zaimki + przysłówki + określniki + spójniki współrzędne) / N",
         "Frontiers 2025 (eq. 4)",
         1,
         "przybliżenie",
         ("CS", "cohesion score", "textual cohesion", "cohesion"),
+        phenomenon="function_words",
+        evidence=cohesion_region,
         note="Frontiers liczy surową sumę z 3 narracji; tu na 100 słów.",
     ),
 }
 
 
-def compute_all(text: str) -> dict[str, float | None]:
-    """Every registered measure; None when the text is shorter than `min_words`."""
+def evidence_spans(key: str, text: str, direction: Direction) -> list[Span]:
+    return [replace(s, metric_key=key) for s in METRICS[key].evidence(text, direction)]
+
+
+def evaluate(text: str, direction: Direction = "more") -> dict[str, Result]:
     n = len(tokenize(text))
-    return {
-        key: spec.compute(text) if n >= max(spec.min_words, 1) else None
-        for key, spec in METRICS.items()
-    }
+    out: dict[str, Result] = {}
+    for key, spec in METRICS.items():
+        if n < max(spec.min_words, 1):
+            out[key] = Result(None)
+        else:
+            out[key] = Result(spec.compute(text), evidence_spans(key, text, direction))
+    return out
+
+
+def compute_all(text: str) -> dict[str, float | None]:
+    return {key: result.value for key, result in evaluate(text).items()}
