@@ -1,0 +1,53 @@
+[
+ {
+  "variant": "C-cal",
+  "texts": "polemo_heldout",
+  "n": 2934,
+  "flag_rate_by_measure": {
+   "ald": 0.022,
+   "cohesion_per100": 0.021,
+   "disfluencies_per100": 0.005,
+   "l1_sga": 0.005,
+   "lsc_sga": 0.031,
+   "mattr50": 0.022,
+   "repetitions_per100": 0.005,
+   "word_count": 0.2
+  }
+ },
+ {
+  "variant": "C-cal",
+  "texts": "typical_chat",
+  "n": 36,
+  "flag_rate_by_measure": {
+   "ald": 0.167,
+   "lsc_sga": 0.083,
+   "word_count": 0.083
+  }
+ },
+ {
+  "variant": "D10",
+  "texts": "polemo_heldout",
+  "n": 2934,
+  "flag_rate_by_measure": {
+   "ald": 0.092,
+   "cohesion_per100": 0.091,
+   "disfluencies_per100": 0.052,
+   "l1_sga": 0.047,
+   "lsc_sga": 0.107,
+   "mattr50": 0.093,
+   "repetitions_per100": 0.05,
+   "word_count": 0.2
+  }
+ },
+ {
+  "variant": "D10",
+  "texts": "typical_chat",
+  "n": 36,
+  "flag_rate_by_measure": {
+   "ald": 0.472,
+   "lsc_sga": 0.111,
+   "mattr50": 0.111,
+   "word_count": 0.083
+  }
+ }
+]
