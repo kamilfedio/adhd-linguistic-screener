@@ -25,14 +25,10 @@ FILTER_LABELS: dict[FlashcardFilter, str] = {
 class Flashcard:
     id: str
     description: str
-    source_fragment: str
     measure: str = ""
     feature: str = ""
     direction: str = ""
     population: str = ""
-    scope: str = ""
-    category: str = ""
-    attention_required: bool = False
     quotes: list[str] = field(default_factory=list)
     section: str | None = None
     status: FlashcardStatus = "staged"
@@ -46,22 +42,20 @@ class Flashcard:
         text = self.id.replace("-", " ").replace("_", " ").strip()
         return text[:1].upper() + text[1:]
 
+    @property
+    def source(self) -> str:
+        return self.quotes[0] if self.quotes else ""
+
     @classmethod
     def from_schema(cls, card: FlashcardSchema) -> "Flashcard":
-        chunks = ", ".join(str(i + 1) for i in card.chunk_ids)
         return cls(
             id=slugify(f"{card.measure}-{card.direction}-{card.population}"),
             description=card.description,
-            source_fragment=card.source_fragment,
             measure=card.measure,
             feature=card.feature,
             direction=card.direction,
             population=card.population,
-            scope=card.scope,
-            category=card.category,
-            attention_required=card.attention_required,
             quotes=card.quotes,
-            section=f"fragmenty {chunks}",
         )
 
 

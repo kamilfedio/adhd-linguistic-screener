@@ -1,0 +1,501 @@
+# Source texts for examples.jsonl (run measure.py to compute metrics and write the JSONL).
+# Written version: texts contain no speech notation (no fillers, no pause marks, no hesitation dots).
+# unfilled_pauses pairs are speech-only: the pauses live in present_pauses/absent_pauses, not in the text.
+
+# ---------------------------------------------------------------- Coelho 2018: density_index ↑
+[[pair]]
+article = "coelho_et_al_2018"
+measure = "density_index"
+direction = "more"
+population = "osoby starsze, 59–64 lata"
+task = "Napisz historyjkę na podstawie książki obrazkowej bez słów „Frog, where are you?” (Żabko, gdzie jesteś?); książka leży przed piszącym"
+modality = "written"
+pair = 1
+present_text = '''
+No to tak. Tu jest chłopczyk, w piżamce, ma pieska i żabę w słoiku, w takim dużym słoju. Noc jest, księżyc w oknie. Oni śpią, a żaba po cichutku wyłazi ze słoika i ucieka. Rano się budzą, a słoik pusty. No i on szuka, w bucie zagląda, a pies wsadził łeb do słoika. A, bo jeszcze jak ta żaba wychodziła, to tak nóżkę wystawiła, na obrazku to widać. No dobra. Wołają przez okno, pies z tym słoikiem na głowie wyleciał, słoik się rozbił. Chłopiec zły, bierze go na ręce, no bo słoik pusty, żaby nie ma, to wiadomo. Idą do lasu, wołają. On do dziury w ziemi zagląda, a tam jakiś kret czy co, i go w nos. A pies przy ulu szczeka, no i ul spadł. Chłopiec na drzewo, do dziupli, a stamtąd sowa, i on spadł. Pszczoły za psem lecą, bo ten ul mu spadł, mówiłam. Ta sowa jeszcze chłopca goni. Wchodzi na kamień, łapie niby gałęzie, a to jeleń, rogi. Jeleń biegnie i zrzuca ich do wody, chłopca i psa. W tej wodzie słyszą coś za kłodą. On do psa: cicho. A tam żaby, cała rodzina, i małe żabki. To pewnie ta jego, co w nocy uciekła ze słoika, a skąd by inaczej. No i bierze jedną i macha im, do widzenia.
+'''
+present_plot = ["P01", "D_pizama", "D_ksiezyc", "P02", "P03", "P04", "P05", "P02", "P06", "P07", "P08", "P09", "P03", "P10", "P11", "P12", "P13", "P14", "P15", "P16", "P13", "P17", "P18", "P19", "P20", "P21", "P22", "P23", "P02", "P24"]
+present_rationale = "Opowieść wraca do zdarzeń już opowiedzianych (ucieczka żaby trzy razy, pusty słoik, spadający ul) i dorzuca szczegóły (piżamka, księżyc), więc graf składników fabuły ma więcej krawędzi na węzeł."
+absent_text = '''
+Dobrze. To jest chłopiec, ma psa i żabę, żaba siedzi w słoiku. Wieczorem chłopiec idzie spać, i w nocy żaba wychodzi ze słoika i ucieka. Rano chłopiec się budzi, patrzy, słoik jest pusty. Szuka jej w pokoju, w butach nawet zagląda. Pies wsadził głowę do słoika. Potem wołają przez okno, i pies wypada, z tym słoikiem na głowie, i słoik się tłucze. Chłopiec wyskakuje za nim, trochę zły na psa, bierze go na ręce. Idą do lasu i wołają tę żabę. Chłopiec zagląda do dziury w ziemi, a wyskakuje z niej taki gryzoń, chyba kret, i gryzie go w nos. Pies w tym czasie szczeka na ul, ul spada. Chłopiec wchodzi na drzewo, zagląda do dziupli, wylatuje sowa, on spada na ziemię. Pszczoły gonią psa. Sowa jeszcze leci za chłopcem. On wchodzi na kamień, chwyta się czegoś, myśli, że gałęzie, a to są rogi jelenia. Jeleń go niesie i zrzuca z psem do wody. Siedzą w wodzie, słyszą coś za kłodą. Chłopiec mówi psu, żeby był cicho. Zaglądają, a tam dwie żaby i małe żabki. Chłopiec bierze jedną żabkę i macha im na pożegnanie. Koniec.
+'''
+absent_plot = ["P01", "P02", "P03", "P04", "P05", "P06", "P07", "P08", "P09", "P10", "P11", "P12", "P13", "P14", "P15", "P16", "P17", "P18", "P19", "P20", "P21", "P22", "P23", "P24"]
+absent_rationale = "Narracja idzie po kolei obrazek za obrazkiem, bez powrotów i bez ozdobników, więc graf jest liniowy (każdy składnik raz)."
+
+[[pair]]
+article = "coelho_et_al_2018"
+measure = "density_index"
+direction = "more"
+population = "osoby starsze, 59–64 lata"
+task = "Napisz historyjkę na podstawie książki obrazkowej bez słów „Frog, where are you?” (Żabko, gdzie jesteś?); książka leży przed piszącym"
+modality = "written"
+pair = 2
+present_text = '''
+No to jest historia o chłopaku, co miał żabę. Złapał ją pewnie gdzieś nad stawem, bo to tak bywa, i trzymał w słoiku w pokoju, i psa miał też. No i w nocy ta żaba w nogi, wylazła. Rano patrzy, nie ma. Szuka po całym pokoju, pod łóżkiem, w butach. Pies głowę w słoik wsadził, głupi, i nie może wyjąć. Otwierają okno, wołają. I pies z oknem, znaczy z okna wypadł, z tym słoikiem. Słoik w drobny mak. A chłopak wyskoczył za nim, w kapciach jeszcze, i go wziął. No i wracając do tego słoika, to pies głupi był, że tam głowę wkładał, no bo przez to wypadł. Poszli do lasu. Wołają. Chłopak w dziurę zagląda, a tu takie zwierzątko, nie wiem, świstak, i go ugryzło. A pies na drzewo szczeka, bo tam ul wisi. Ul spadł. Pszczoły wyleciały i za psem. Chłopak na drzewie, w dziuplę patrzy, wyleciała sowa, on bęc na ziemię. Ta sowa za nim. A te pszczoły dalej psa gonią, na obrazku widać cały rój. Chłopak wlazł na kamień, złapał się, myślał gałęzie, a to rogi, jeleń. Jeleń go poniósł i z urwiska zrzucił, i psa też, do wody. I słyszą: kum, kum. Za pniem, za kłodą. Chłopak psu mówi: cicho bądź. Zaglądają, a tam żaby, dwie duże i małych dużo. No i on bierze jedną, ale czy to ta jego, co z tego słoika uciekła, to nie wiadomo. Bierze i idzie, macha im.
+'''
+present_plot = ["P01", "D_staw", "P02", "P03", "P04", "P05", "P06", "P07", "P08", "P09", "D_kapcie", "P05", "P07", "P10", "P11", "P12", "P13", "P16", "P14", "P15", "P17", "P16", "P18", "P19", "P20", "P21", "P22", "P23", "P02", "P24"]
+present_rationale = "Piszący wraca do psa wkładającego głowę do słoika i wypadającego przez okno, drugi raz opisuje pszczoły goniące psa i ucieczkę żaby, dodaje też dygresje (gdzie żaba złapana, kapcie), więc graf ma pętle zwrotne."
+absent_text = '''
+No to tak, chłopiec ma żabę w słoiku i psa. Wieczorem, jak chłopiec z psem śpią, żaba wychodzi ze słoika. Rano się budzą, a słoik pusty, żaby nie ma. Chłopiec jej szuka, w butach, wszędzie. Pies wsadził głowę do słoika. Wychylają się przez okno, wołają ją, i pies wypada razem ze słoikiem, słoik się rozbija. Chłopiec schodzi, bierze psa na ręce, trochę się na niego złości. Idą do lasu, wołają. Chłopiec zagląda do nory w ziemi, wyłazi jakieś zwierzę i gryzie go w nos. Pies tymczasem szczeka na ul, ul spada, i pszczoły, a nie, najpierw chłopiec wchodzi na drzewo, do dziupli, i stamtąd wylatuje sowa, chłopiec spada. Pszczoły gonią psa. Sowa jeszcze chłopca straszy. Chłopiec wchodzi na duży kamień, trzyma się czegoś, a to są rogi jelenia. Jeleń biegnie z nim i nad wodą zrzuca chłopca i psa. Słyszą coś za taką przewróconą kłodą. Chłopiec pokazuje psu, żeby był cicho. Przechodzą przez kłodę i widzą dwie żaby, a obok małe żabki. Chłopiec bierze jedną małą, macha i idą do domu.
+'''
+absent_plot = ["P01", "P02", "P03", "P04", "P05", "P06", "P07", "P08", "P09", "P10", "P11", "P12", "P13", "P14", "P15", "P16", "P17", "P18", "P19", "P20", "P21", "P22", "P23", "P24"]
+absent_rationale = "Zdarzenia idą w kolejności książki; jedna autopoprawka („nie, najpierw…”) nie wraca do opowiedzianego wątku, więc każdy składnik pojawia się raz."
+
+# ---------------------------------------------------------------- Coelho 2021: L1 ↑
+[[pair]]
+article = "coelho_et_al_2021"
+measure = "L1"
+direction = "more"
+population = "dorośli (średnio 26 lat, ok. 17 lat edukacji)"
+task = "Napisz historyjkę na podstawie książki obrazkowej bez słów „Frog, where are you?” (Żabko, gdzie jesteś?); książka leży przed piszącym"
+modality = "written"
+pair = 1
+present_text = '''
+Okej, to jest chłopak, który ma żabę w słoiku i psa. W nocy, jak śpią, żaba wychodzi ze słoika. Rano się budzi, słoik pusty, no i szuka, szuka wszędzie, w bucie, pod łóżkiem. Pies wkłada głowę do słoika i potem wypada przez okno. Słoik się rozbija. Chłopak jest zły na psa, ale go przytula w sumie, bo ten pies to ma w ogóle pecha w całej tej książce. Idą do lasu, wołają. Tam jest jakaś dziura, wyskakuje z niej kret, chyba kret, nie wiem, i gryzie go w nos. Pies szczeka na ul, ul spada, pszczoły go gonią. Chłopak wchodzi na drzewo, sowa go straszy, spada. Potem wchodzi na kamień, a to jest jeleń, jeleń go niesie i zrzuca do wody. Słyszą coś za kłodą, cicho, cicho. Patrzą, a tam żaby, cała rodzina. Bierze jedną małą, małą żabkę i idzie, macha im.
+'''
+present_rationale = "Kilka bezpośrednich powtórzeń słów treściowych (szuka, szuka; ul, ul; jeleń, jeleń; cicho, cicho; małą, małą). Po usunięciu stop-words każde z nich daje pętlę jednego węzła. Powtórzenia słów funkcyjnych L1 nie zwiększają, więc ich tu nie ma."
+absent_text = '''
+Dobra, więc jest chłopiec, który trzyma żabę w słoiku, ma też psa. W nocy, kiedy oni śpią, żaba ucieka ze słoika. Rano chłopiec się budzi i widzi pusty słoik, więc zaczyna szukać, w butach, pod łóżkiem. Pies wsadza łeb do słoika, a potem wypada przez okno, słoik się tłucze. Chłopiec jest trochę zły na psa, ale bierze go na ręce. Idą do lasu i wołają żabę. Chłopiec zagląda do jakiejś nory, wyskakuje stamtąd kret albo coś podobnego i gryzie go w nos. Pies szczeka na pszczoły, ul spada, pszczoły go gonią. Chłopiec wspina się na drzewo, z dziupli wylatuje sowa, a on spada. Później wchodzi na kamień, łapie się czegoś, co okazuje się rogami jelenia. Jeleń zrzuca ich do wody. Słyszą coś za kłodą, uciszają się. Patrzą, a tam cała rodzina żab. Chłopiec bierze jedną małą i macha reszcie.
+'''
+absent_rationale = "Ta sama fabuła i długość, ale żadne słowo nie jest powtórzone tuż po sobie; piszący płynnie przechodzi do następnego zdarzenia."
+
+[[pair]]
+article = "coelho_et_al_2021"
+measure = "L1"
+direction = "more"
+population = "dorośli (średnio 26 lat, ok. 17 lat edukacji)"
+task = "Napisz historyjkę na podstawie książki obrazkowej bez słów „Frog, where are you?” (Żabko, gdzie jesteś?); książka leży przed piszącym"
+modality = "written"
+pair = 2
+present_text = '''
+No więc jest sobie chłopiec i jego pies, i oni mają żabę, w takim słoiku. Wieczór, idą spać, a ta żaba sobie wyłazi i ucieka. Rano patrzą, słoik pusty. Szukają w pokoju, pies wkłada głowę w ten słoik, no i wołają przez okno. Pies spada razem ze słoikiem, rozbija się. No to idą do lasu. Chłopiec woła żabę, zagląda do dziury, a tam taki gryzoń, gryzoń jakiś, gryzie go. Pies szczeka na ul. Pszczoły wylatują. Na drzewie, z dziupli wylatuje sowa, on spada na ziemię. Wchodzi na kamień, łapie niby gałęzie, a to rogi, rogi, to jeleń. Jeleń biegnie i ich zrzuca do wody. Tam słyszą coś za kłodą. I tam są żaby, żaby z dziećmi, małymi. Bierze jedną, mówi do widzenia.
+'''
+present_rationale = "Słowo treściowe powtarza się w miejscach wahania, przed nazwą trudniejszego obiektu (gryzoń, gryzoń; rogi, rogi; żaby, żaby) i na styku zdań (jeleń. Jeleń). Daje to pętle jednego węzła przy naturalnej gęstości, ok. 4 na 130 słów."
+absent_text = '''
+No więc jest chłopiec, ma psa i żabę, którą trzyma w słoiku. Wieczorem idą spać, a żaba po cichu wyłazi i ucieka. Rano patrzą, słoik pusty. Szukają w pokoju, pies wkłada głowę do słoika, potem wołają przez okno. Pies spada razem ze słoikiem, który się rozbija. No to idą do lasu. Chłopiec woła żabę, zagląda do dziury, a tam jakiś gryzoń, który go gryzie. Pies szczeka na ul, wylatują pszczoły. Chłopiec wchodzi na drzewo, z dziupli wylatuje sowa, on spada na ziemię. Wchodzi na kamień, łapie za coś, co wygląda jak gałęzie, a to rogi jelenia. Jeleń biegnie i zrzuca ich do wody. Tam słyszą coś za kłodą. Zaglądają, są żaby z dziećmi, takimi małymi. Chłopiec bierze jedną i mówi pa.
+'''
+absent_rationale = "Ten sam przebieg historii, podobna długość, bez podwajania słów; każde zdanie zaczyna się od razu od treści."
+
+# ---------------------------------------------------------------- Coelho 2021: TNW ↑
+[[pair]]
+article = "coelho_et_al_2021"
+measure = "TNW"
+direction = "more"
+population = "dorośli (średnio 26 lat, ok. 17 lat edukacji)"
+task = "Napisz historyjkę na podstawie książki obrazkowej bez słów „Frog, where are you?” (Żabko, gdzie jesteś?); książka leży przed piszącym"
+modality = "written"
+pair = 1
+present_text = '''
+Okej, dobra, to tak. Jest chłopiec, ma psa i żabę w słoiku, w ogóle taki duży słój, jak moja babcia trzymała w nim ogórki, serio identyczny. No i wieczór, on idzie spać, pies śpi z nim na łóżku, czego u nas w domu nigdy nie było wolno, mama by zabiła. W nocy żaba wychodzi ze słoika i ucieka. Rano się budzą, słoik pusty. Szukają, chłopiec zagląda do buta, co jest trochę dziwne, bo jak żaba miałaby wejść do buta, ale dobra, dziecko. Pies wsadza głowę do słoika i potem wypada przez okno, słoik się rozbija. Biedny pies, w sumie on tu najwięcej obrywa w całej tej historii, zauważyłam to. Chłopiec bierze go na ręce i idą do lasu. Wołają. Chłopiec zagląda do dziury w ziemi i wyskakuje mu jakiś kret, chociaż nie wiem, czy krety tak wyglądają, wygląda bardziej jak suseł albo coś. Pies w tym czasie zaczepia ul, ul spada, pszczoły wylatują. Chłopiec wchodzi na drzewo, z dziupli wylatuje sowa i on spada. Pszczoły gonią psa. Potem chłopiec wchodzi na kamień i łapie się, jak mu się wydaje, gałęzi, a to rogi jelenia, i to jest najlepszy obrazek w całej książce, ten jeleń jest narysowany super. Jeleń biegnie i zrzuca go razem z psem do stawu. Na szczęście płytko. Słyszą coś za kłodą, chłopiec ucisza psa. Za kłodą są dwie żaby i mnóstwo małych żabek. Chłopiec bierze jedną, chyba swoją, chociaż skąd on to wie, wszystkie są takie same, i macha reszcie na pożegnanie. No i tyle, koniec.
+'''
+present_rationale = "Te same zdarzenia, ale opowieść puchnie od komentarzy i dygresji (słoik babci, pies w łóżku, „biedny pies”, czy to kret, najlepszy obrazek), co daje dużo więcej słów."
+absent_text = '''
+Dobra. Jest chłopiec, ma psa i żabę w słoiku. Wieczorem idzie spać, pies śpi razem z nim. W nocy żaba wychodzi ze słoika i ucieka. Rano się budzą, słoik pusty. Szukają po pokoju, chłopiec zagląda nawet do buta. Pies wsadza głowę do słoika, potem wypada przez okno i słoik się rozbija. Chłopiec bierze go na ręce i idą do lasu. Wołają. Chłopiec zagląda do dziury w ziemi, wyskakuje z niej jakiś gryzoń. Pies zaczepia ul, ul spada, pszczoły wylatują. Chłopiec wchodzi na drzewo, z dziupli wylatuje sowa i on spada. Pszczoły gonią psa. Potem chłopiec wchodzi na kamień, łapie się czegoś, co wygląda jak gałęzie, a to rogi jelenia. Jeleń biegnie i zrzuca go z psem do stawu. Słyszą coś za kłodą, chłopiec ucisza psa. Za kłodą są dwie żaby i dużo małych. Chłopiec bierze jedną i macha reszcie. Koniec.
+'''
+absent_rationale = "Pełna fabuła opowiedziana zwięźle, bez komentarzy i dygresji, więc słów jest mniej."
+
+[[pair]]
+article = "coelho_et_al_2021"
+measure = "TNW"
+direction = "more"
+population = "dorośli (średnio 26 lat, ok. 17 lat edukacji)"
+task = "Napisz historyjkę na podstawie książki obrazkowej bez słów „Frog, where are you?” (Żabko, gdzie jesteś?); książka leży przed piszącym"
+modality = "written"
+pair = 2
+present_text = '''
+Dobra, to ja tak opowiem, jakbym czytał dziecku, okej? Był sobie chłopiec, który miał psa i żabę. Żabę trzymał w słoiku, co jest w sumie trochę okrutne, ale to stara książka, wtedy chyba nikt się tym nie przejmował. Wieczorem chłopiec idzie spać, a żaba w nocy wyłazi ze słoika i znika. Rano chłopiec się budzi i jest szok, słoik pusty. Szuka wszędzie, nawet w butach, pies mu niby pomaga, ale wsadza głowę do słoika i nie może jej wyjąć, klasyka. Potem wołają przez okno, pies się wychyla za mocno i spada, słoik się tłucze. Chłopiec na niego trochę krzyczy, ale bierze go na ręce, widać, że go lubi. Idą do lasu. Tu jest taki fajny las narysowany, kreską, wszystko w takich odcieniach szarości. Chłopiec woła żabę przy jakiejś norze, wyskakuje z niej gryzoń i gryzie go w nos, a pies w tym czasie szczeka na ul, który wisi na drzewie. Ul spada, pszczoły się wkurzają i gonią psa. Chłopiec wchodzi na drzewo, zagląda do dziupli, a tam sowa, która go zrzuca, i potem go jeszcze goni, sowy chyba tak naprawdę nie atakują ludzi, nie wiem. Później chłopiec wchodzi na kamień i łapie się czegoś, co wygląda jak gałęzie, a to są rogi jelenia. Jeleń go porywa i zrzuca razem z psem do wody. Słyszą kumkanie zza kłody, chłopiec mówi psu, żeby był cicho, i zaglądają. A tam żaba z drugą żabą i z całą gromadką małych. Chłopiec bierze jedną małą, macha reszcie i wraca do domu, no i taki happy end, w sumie miły.
+'''
+present_rationale = "Piszący dorzuca metakomentarze i oceny (jak czyta dziecku, okrucieństwo słoika, kreska rysunku, czy sowy atakują, happy end), więc tę samą fabułę opowiada znacznie większą liczbą słów."
+absent_text = '''
+Był sobie chłopiec, który miał psa i żabę w słoiku. Wieczorem chłopiec idzie spać, a żaba w nocy wyłazi ze słoika i znika. Rano chłopiec widzi, że słoik jest pusty. Szuka wszędzie, nawet w butach, a pies wsadza głowę do słoika. Potem wołają przez okno, pies spada i słoik się tłucze. Chłopiec bierze psa na ręce i idą do lasu. Chłopiec woła żabę przy jakiejś norze, wyskakuje z niej gryzoń i gryzie go w nos, a pies szczeka na ul. Ul spada i pszczoły gonią psa. Chłopiec wchodzi na drzewo, z dziupli wylatuje sowa i go zrzuca. Później chłopiec wchodzi na kamień i łapie się czegoś, co okazuje się rogami jelenia. Jeleń zrzuca go razem z psem do wody. Słyszą kumkanie zza kłody, chłopiec ucisza psa i zaglądają. Tam jest para żab i dużo małych. Chłopiec bierze jedną małą, macha reszcie i wraca do domu.
+'''
+absent_rationale = "Ta sama fabuła bez ocen i dygresji, więc tekst jest wyraźnie krótszy."
+
+# ---------------------------------------------------------------- Coelho 2021: LSC ↓
+[[pair]]
+article = "coelho_et_al_2021"
+measure = "LSC"
+direction = "less"
+population = "dorośli (średnio 26 lat, ok. 17 lat edukacji)"
+task = "Napisz historyjkę na podstawie książki obrazkowej bez słów „Frog, where are you?” (Żabko, gdzie jesteś?); książka leży przed piszącym"
+modality = "written"
+pair = 1
+present_text = '''
+No to tak, jest chłopak, ma psa i żabę w słoiku. W nocy żaba wyłazi i ucieka. Rano pusto, szuka w bucie, pod łóżkiem, w szafie, pies wsadza łeb do słoika i wylatuje przez okno, szkło w drobny mak. Idą do lasu. Tam jest nora, wyskakuje kret, chyba kret, w sumie nie znam się na tych zwierzętach, u babci na działce były krety, ale nigdy żadnego nie widziałem. Dobra, gdzie ja byłem. Ul. Ul spada, pszczoły lecą. Na drzewie sowa, chłopak spada. Potem kamień, a to rogi jelenia, zrzuca ich do stawu. Fajnie narysowany ten jeleń swoją drogą, ma takie wielkie rogi, w ogóle te rysunki są stare, chyba z lat sześćdziesiątych, kiedyś miałem podobną książkę o misiu. I za kłodą żaby, cała rodzina. Bierze jedną małą i idzie z psem do domu.
+'''
+present_rationale = "Opowieść jest pocięta dygresją (krety u babci, „gdzie ja byłem”, komentarz o rysunku) i przeskakuje przez obrazki. Do postaci i rzeczy prawie nie wraca, więc w 30-wyrazowych oknach słów brakuje dalekich powtórzeń, a LSC jest niskie."
+absent_text = '''
+No to tak, jest chłopiec, który ma psa i żabę w słoiku. W nocy żaba wychodzi ze słoika i ucieka. Rano chłopiec widzi, że słoik jest pusty, i szuka jej wszędzie, nawet w butach. Pies wkłada głowę do słoika, wychyla się przez okno i wypada, słoik się tłucze. Chłopiec wybiega, bierze psa i idą szukać żaby w lesie. Chłopiec woła, zagląda do dziury, a stamtąd wyskakuje kret. Pies w tym czasie szczeka na ul, ul spada i pszczoły gonią psa. Chłopiec wchodzi na drzewo, z dziupli wylatuje sowa i chłopiec spada. Potem wchodzi na kamień i łapie się czegoś, a to są rogi jelenia. Jeleń zrzuca chłopca i psa do wody. Za kłodą słychać żaby. Zaglądają, a tam żaba z całą rodziną. Chłopiec bierze jedną małą i wraca z psem do domu.
+'''
+absent_rationale = "Zwykła, uporządkowana narracja: bohaterowie wracają co kilka zdań pod tymi samymi formami (chłopiec, psa, słoik, żaby), więc dalekie powtórzenia spinają fragmenty tekstu w duży silnie spójny komponent."
+
+[[pair]]
+article = "coelho_et_al_2021"
+measure = "LSC"
+direction = "less"
+population = "dorośli (średnio 26 lat, ok. 17 lat edukacji)"
+task = "Napisz historyjkę na podstawie książki obrazkowej bez słów „Frog, where are you?” (Żabko, gdzie jesteś?); książka leży przed piszącym"
+modality = "written"
+pair = 2
+present_text = '''
+Dobra. Chłopiec, pies i żaba w słoiku. Wieczorem idą spać i ta żaba w nocy po prostu ucieka. Rano szukają, w butach, wszędzie. Pies ma głowę w słoiku, to jest najlepsze, jak on tak z tym wygląda, mój pies kiedyś tak utknął w wiadrze. No i spada z okna, a ten słoik w kawałkach, mama by mnie zabiła za taki bałagan. Las. Wołają, tam dziura w ziemi, coś wyskakuje i gryzie. Pszczoły, a nie, najpierw ul, ul na drzewie, pies szczeka i ten ul na ziemię. Sowa z drzewa, chłopak leci na plecy. Kamień, jakieś gałęzie, okazuje się, że jeleń. Do wody. Słyszą kumkanie zza kłody, a tam dwie duże i kupa małych. Bierze jedną, macha reszcie, chociaż skąd wie, która jest jego, nie mam pojęcia. Koniec chyba.
+'''
+present_rationale = "Opowieść jest fragmentaryczna: urwane zdania, dygresja o własnym psie, autopoprawka, przeskoki („Las.”, „Do wody.”). Postaci po pierwszym wprowadzeniu prawie nie są ponownie nazywane, więc w grafie słów jest mało dalekich powrotów (niskie LSC)."
+absent_text = '''
+Dobra. Jest chłopiec, ma pieska i żabę w słoiku. Wieczorem chłopiec z pieskiem idą spać, a w nocy żaba wychodzi ze słoika. Rano chłopiec widzi, że słoik jest pusty, żaby nie ma. Szukają jej w butach, piesek wsadza głowę do słoika i potem wypada z okna, słoik się rozbija. Chłopiec bierze pieska i idą do lasu, wołają żabę. Chłopiec zagląda do dziury, a stamtąd wychodzi jakiś gryzoń i gryzie go w nos. Piesek szczeka na ul, ul spada, pszczoły gonią pieska. Chłopiec wchodzi na drzewo, z dziupli wylatuje sowa i chłopiec spada. Potem wchodzi na kamień, łapie gałęzie, a to rogi jelenia. Jeleń zrzuca chłopca z pieskiem do wody. Za kłodą słychać żaby. Zaglądają, a tam żaba, druga żaba i małe żabki. Chłopiec bierze jedną i macha.
+'''
+absent_rationale = "Spójna narracja, w której chłopiec, piesek, słoik i żaba wracają co kilka zdań pod tymi samymi formami; to daje dalekie powtórzenia i wysokie LSC."
+
+# ---------------------------------------------------------------- Engelhardt 2011: words_produced ↑
+[[pair]]
+article = "engelhardt_et_al_2011"
+measure = "words_produced"
+direction = "more"
+population = "dorośli 18–35 lat"
+task = "Pisemny opis sieci kolorowych kropek tak, by ktoś inny mógł ją narysować. Sieć: start żółta (nad strzałką) → w górę czerwona (rozwidlenie); lewa gałąź 3 kropki: zielona, niebieska, biała; prawa gałąź 5 kropek: różowa, pomarańczowa, brązowa, czarna, fioletowa"
+modality = "written"
+pair = 1
+present_text = '''
+Dobra, czyli tak. Na dole jest strzałka, a zaraz nad nią żółta kropka, od niej zaczynam. Od żółtej prosto w górę do czerwonej i z czerwonej to się rozchodzi na dwie strony. Najpierw lewa, bo krótsza. Z czerwonej w lewo do zielonej, od zielonej w górę do niebieskiej i jeszcze kawałek w prawo do białej, na białej lewa strona się kończy. Wracamy do czerwonej. Z czerwonej w prawo do różowej, dalej w dół, trochę na skos, do pomarańczowej, w prawo do brązowej, w górę do czarnej i na sam koniec w prawo do fioletowej. I to jest cała sieć.
+'''
+present_rationale = "Ten sam przebieg sieci, ale z dodatkowymi objaśnieniami (gdzie jest kropka, która strona krótsza, podsumowanie na końcu), więc słów jest wyraźnie więcej, bez powtórzeń i poprawek."
+absent_text = '''
+Dobra. Na dole jest strzałka, a nad nią żółta kropka, od niej zaczynam. Od żółtej w górę do czerwonej. Z czerwonej najpierw w lewo do zielonej, potem w górę do niebieskiej i w prawo do białej. Teraz wracam do czerwonej. Z czerwonej w prawo do różowej, dalej w dół do pomarańczowej, w prawo do brązowej, w górę do czarnej i na koniec w prawo do fioletowej. Tyle.
+'''
+absent_rationale = "Opis zawiera tylko kolejne kropki i kierunki, bez komentarzy, więc jest krótki."
+
+[[pair]]
+article = "engelhardt_et_al_2011"
+measure = "words_produced"
+direction = "more"
+population = "dorośli 18–35 lat"
+task = "Pisemny opis sieci kolorowych kropek tak, by ktoś inny mógł ją narysować. Sieć: start jasnoniebieska (nad strzałką) → w górę czerwona (rozwidlenie); lewa gałąź 5 kropek: jasnozielona, ciemnozielona, lila, różowa, brązowa; prawa gałąź 3 kropki: biała, żółta, czarna"
+modality = "written"
+pair = 2
+present_text = '''
+Okej. Na dole, nad strzałką, mamy jasnoniebieską. Z niej w górę jest czerwona, i tam się dzieli. Zacznę od prawej, bo tam są tylko trzy kropki. Czyli z czerwonej w prawo do białej, od białej w górę do żółtej, i dalej w górę do czarnej, czarna jest najwyżej ze wszystkich. Wracamy do czerwonej. Teraz lewa, pięć kropek. Z czerwonej w lewo do jasnozielonej, dalej w lewo do ciemnozielonej, uwaga, dwie zielone obok siebie. Z ciemnozielonej w dół do lila, od lila w lewo do różowej i w górę do brązowej. Brązowa to koniec.
+'''
+present_rationale = "Piszący dokłada uzasadnienia i podpowiedzi dla rysującego (dlaczego zaczyna od prawej, uwaga na dwie zielone, która kropka najwyżej), co zwiększa liczbę słów."
+absent_text = '''
+Okej. Na samym dole, nad strzałką, jest jasnoniebieska, z niej w górę do czerwonej. Z czerwonej w prawo do białej, od białej w górę do żółtej, i dalej w górę do czarnej. Wracamy do czerwonej. Z czerwonej w lewo do jasnozielonej, dalej w lewo do ciemnozielonej, potem w dół do lila, w lewo do różowej i w górę do brązowej. I koniec, to wszystko.
+'''
+absent_rationale = "Rzeczowy opis kropka po kropce bez objaśnień, przez co jest krótki."
+
+[[pair]]
+article = "engelhardt_et_al_2011"
+measure = "words_produced"
+direction = "more"
+population = "dorośli 18–35 lat"
+task = "Pisemny opis sieci kolorowych kropek tak, by ktoś inny mógł ją narysować. Sieć: start brązowa (nad strzałką) → w górę czerwona (rozwidlenie); lewa gałąź 3 kropki z wyborem: pomarańczowa, od niej w górę żółta i w lewo ciemnoniebieska; prawa gałąź 5 kropek: biała, jasnozielona, różowa, czarna, lila"
+modality = "written"
+pair = 3
+present_text = '''
+No to start z brązowej, ta przy strzałce. Z brązowej w górę do czerwonej. Od czerwonej w lewo do pomarańczowej, a z pomarańczowej są jakby dwie odnogi, jedna w górę do żółtej, druga w lewo do ciemnoniebieskiej, takie widełki, coś jak litera Y na boku. Teraz z powrotem na czerwoną i w prawo, tam jest długi łańcuszek. W prawo do białej, od białej w dół do jasnozielonej, potem w prawo do różowej, dalej do czarnej i od czarnej w górę do lila. Lila jest ostatnia, chyba niczego nie pominąłem, nie?
+'''
+present_rationale = "Opis obrasta w porównania i dopowiedzenia („widełki”, „litera Y”, „chyba niczego nie pominąłem, nie?”), co daje więcej słów niż w opisie kontrolnym."
+absent_text = '''
+Dobra, start z brązowej, ona jest przy strzałce, i w górę do czerwonej. Od czerwonej w lewo do pomarańczowej, a z pomarańczowej rozgałęzienie, w górę do żółtej i w lewo do ciemnoniebieskiej. Z powrotem do czerwonej i w prawo do białej, w dół do jasnozielonej, w prawo do różowej, dalej do czarnej i w górę do lila. Koniec, to wszystko.
+'''
+absent_rationale = "Zwięzły opis tej samej sieci, bez porównań i pytań do czytającego."
+
+# ---------------------------------------------------------------- Engelhardt 2011: unfilled_pauses ↑
+[[pair]]
+article = "engelhardt_et_al_2011"
+measure = "unfilled_pauses"
+direction = "more"
+population = "dorośli 18–35 lat"
+task = "Ustny opis sieci kolorowych kropek tak, by ktoś inny mógł ją narysować. Sieć: start żółta (nad strzałką) → w górę czerwona (rozwidlenie); lewa gałąź 3 kropki: zielona, niebieska, biała; prawa gałąź 5 kropek: różowa, pomarańczowa, brązowa, czarna, fioletowa"
+modality = "speech"
+pair = 1
+present_text = '''
+Dobra, na dole jest strzałka. Zaczynamy od żółtej kropki, ona jest zaraz nad strzałką. Z żółtej w górę do czerwonej. Z czerwonej w lewo do zielonej, od zielonej w górę do niebieskiej i w prawo do białej. Wracam do czerwonej. Z czerwonej w prawo do różowej, potem w dół do pomarańczowej, w prawo do brązowej, w górę do czarnej i w prawo do fioletowej. To wszystko.
+'''
+present_pauses = [["Z czerwonej w lewo", 1.6], ["i w prawo", 1.3], ["potem w dół", 2.1], ["w górę do czarnej", 1.4]]
+present_rationale = "Tylko w mowie: w nagraniu między połączonymi kropkami są cztery ciche pauzy dłuższe niż sekunda (adnotacja present_pauses, np. 2,1 s po „potem w dół”). W tekście ich nie widać."
+absent_text = '''
+Dobra, na dole jest strzałka. Zaczynamy od żółtej kropki, zaraz nad strzałką. Od żółtej w górę do czerwonej. Z czerwonej w lewo do zielonej, od zielonej w górę do niebieskiej i w prawo do białej. Wracam do czerwonej. Z czerwonej w prawo do różowej, potem w dół do pomarańczowej, w prawo do brązowej, w górę do czarnej i w prawo do fioletowej. To wszystko, da się narysować.
+'''
+absent_pauses = [["do białej.", 0.5]]
+absent_rationale = "Tylko w mowie: ten sam opis wypowiedziany płynnie; jedyna krótka pauza (0,5 s) wypada przy powrocie do rozwidlenia i się jej nie liczy."
+
+[[pair]]
+article = "engelhardt_et_al_2011"
+measure = "unfilled_pauses"
+direction = "more"
+population = "dorośli 18–35 lat"
+task = "Ustny opis sieci kolorowych kropek tak, by ktoś inny mógł ją narysować. Sieć: start jasnoniebieska (nad strzałką) → w górę czerwona (rozwidlenie); lewa gałąź 5 kropek: jasnozielona, ciemnozielona, lila, różowa, brązowa; prawa gałąź 3 kropki: biała, żółta, czarna"
+modality = "speech"
+pair = 2
+present_text = '''
+No to tak, sieć zaczyna się od jasnoniebieskiej, na samym dole nad strzałką. W górę do czerwonej. I teraz w prawo do białej, od białej w górę do żółtej i dalej do czarnej. Dobra, z powrotem na czerwoną. W lewo do jasnozielonej, potem do ciemnozielonej, w dół do lila. Od lila w lewo do różowej, i w górę do brązowej. Brązowa jest ostatnia, koniec.
+'''
+present_pauses = [["w prawo do białej,", 1.2], ["do ciemnozielonej,", 1.8], ["Od lila", 1.5], ["i w górę", 1.1]]
+present_rationale = "Tylko w mowie: cztery ciche pauzy ponad sekundę w środku gałęzi, między połączonymi kropkami (adnotacja present_pauses)."
+absent_text = '''
+No to tak, sieć zaczyna się od jasnoniebieskiej, na samym dole nad strzałką, z niej w górę do czerwonej. Z czerwonej w prawo do białej, od białej w górę do żółtej i dalej do czarnej. Z powrotem na czerwoną. W lewo do jasnozielonej, potem do ciemnozielonej, w dół do lila. Od lila w lewo do różowej i w górę do brązowej. Brązowa jest ostatnia, koniec.
+'''
+absent_pauses = []
+absent_rationale = "Tylko w mowie: ta sama sieć opisana bez cichych przerw dłuższych niż sekunda."
+
+[[pair]]
+article = "engelhardt_et_al_2011"
+measure = "unfilled_pauses"
+direction = "more"
+population = "dorośli 18–35 lat"
+task = "Ustny opis sieci kolorowych kropek tak, by ktoś inny mógł ją narysować. Sieć: start brązowa (nad strzałką) → w górę czerwona (rozwidlenie); lewa gałąź 3 kropki z wyborem: pomarańczowa, od niej w górę żółta i w lewo ciemnoniebieska; prawa gałąź 5 kropek: biała, jasnozielona, różowa, czarna, lila"
+modality = "speech"
+pair = 3
+present_text = '''
+Brązowa kropka jest na dole, przy strzałce. Z brązowej w górę do czerwonej. Z czerwonej idziemy najpierw w prawo, do białej, w dół do jasnozielonej, w prawo do różowej, potem do czarnej, i w górę do lila. Wracamy na czerwoną. W lewo do pomarańczowej, i z pomarańczowej w górę do żółtej, a druga kreska w lewo do ciemnoniebieskiej. I tyle, to cała sieć.
+'''
+present_pauses = [["do białej,", 1.4], ["w prawo do różowej", 1.2], ["potem", 1.7], ["i z pomarańczowej", 1.3]]
+present_rationale = "Tylko w mowie: mówca milknie na ponad sekundę przy kolejnych połączeniach w długiej gałęzi i przy rozwidleniu przy pomarańczowej (adnotacja present_pauses)."
+absent_text = '''
+Brązowa kropka jest na dole, przy strzałce, z brązowej w górę do czerwonej. Z czerwonej idziemy najpierw w prawo do białej, w dół do jasnozielonej, w prawo do różowej, potem do czarnej i w górę do lila. Wracamy na czerwoną. W lewo do pomarańczowej, z pomarańczowej w górę do żółtej i druga kreska w lewo do ciemnoniebieskiej. I tyle, to cała sieć.
+'''
+absent_pauses = []
+absent_rationale = "Tylko w mowie: kolejne kropki padają bez długich cichych przerw."
+
+# ---------------------------------------------------------------- Engelhardt 2011: repetitions ↑
+[[pair]]
+article = "engelhardt_et_al_2011"
+measure = "repetitions"
+direction = "more"
+population = "dorośli 18–35 lat"
+task = "Pisemny opis sieci kolorowych kropek tak, by ktoś inny mógł ją narysować. Sieć: start żółta (nad strzałką) → w górę czerwona (rozwidlenie); lewa gałąź 3 kropki: zielona, niebieska, biała; prawa gałąź 5 kropek: różowa, pomarańczowa, brązowa, czarna, fioletowa"
+modality = "written"
+pair = 1
+present_text = '''
+Okej, na dole jest strzałka, startujemy z żółtej, która jest nad nią. Od żółtej w górę do do czerwonej. Z czerwonej w lewo do zielonej, od zielonej w górę do, do niebieskiej i w prawo do białej. Wracam do czerwonej. Z czerwonej w prawo do różowej, dalej w dół, w dół do pomarańczowej, w prawo do brązowej, potem w górę do czarnej i w prawo do tej, do tej fioletowej. Koniec.
+'''
+present_rationale = "Mimowolne powtórzenia słów i krótkich ciągów („do do czerwonej”, „do, do niebieskiej”, „w dół, w dół”, „do tej, do tej”)."
+absent_text = '''
+Okej, na dole jest strzałka, startujemy z żółtej, która jest nad nią. Od żółtej w górę do czerwonej. Z czerwonej w lewo do zielonej, od zielonej w górę do niebieskiej i w prawo do białej. Wracam do czerwonej. Z czerwonej w prawo do różowej, dalej w dół do pomarańczowej, w prawo do brązowej, potem w górę do czarnej i w prawo do fioletowej. Koniec, to wszystko.
+'''
+absent_rationale = "Ten sam opis bez żadnego powtórzenia słowa."
+
+[[pair]]
+article = "engelhardt_et_al_2011"
+measure = "repetitions"
+direction = "more"
+population = "dorośli 18–35 lat"
+task = "Pisemny opis sieci kolorowych kropek tak, by ktoś inny mógł ją narysować. Sieć: start jasnoniebieska (nad strzałką) → w górę czerwona (rozwidlenie); lewa gałąź 5 kropek: jasnozielona, ciemnozielona, lila, różowa, brązowa; prawa gałąź 3 kropki: biała, żółta, czarna"
+modality = "written"
+pair = 2
+present_text = '''
+Jasnoniebieska, to jest ta, ta pierwsza, na dole przy strzałce. Z niej w górę do czerwonej. Z czerwonej w prawo do białej, z białej w górę do żółtej, i i do czarnej. Teraz wracamy do czerwonej. Z czerwonej w lewo do jasnozielonej, potem w lewo do ciemnozielonej, z ciemnozielonej w dół do do lila, z lila w lewo do różowej i z różowej w górę do brązowej. Gotowe.
+'''
+present_rationale = "Powtórzenia pojedynczych słów funkcyjnych w trakcie planowania („ta, ta pierwsza”, „i i do czarnej”, „do do lila”)."
+absent_text = '''
+Jasnoniebieska, to jest ta pierwsza, na dole przy strzałce. Z niej w górę do czerwonej. Z czerwonej w prawo do białej, z białej w górę do żółtej i do czarnej. Teraz wracamy do czerwonej. Z czerwonej w lewo do jasnozielonej, potem w lewo do ciemnozielonej, z ciemnozielonej w dół do lila, z lila w lewo do różowej i z różowej w górę do brązowej. Gotowe, to wszystko.
+'''
+absent_rationale = "Opis tej samej sieci bez powtórzeń."
+
+[[pair]]
+article = "engelhardt_et_al_2011"
+measure = "repetitions"
+direction = "more"
+population = "dorośli 18–35 lat"
+task = "Pisemny opis sieci kolorowych kropek tak, by ktoś inny mógł ją narysować. Sieć: start brązowa (nad strzałką) → w górę czerwona (rozwidlenie); lewa gałąź 3 kropki z wyborem: pomarańczowa, od niej w górę żółta i w lewo ciemnoniebieska; prawa gałąź 5 kropek: biała, jasnozielona, różowa, czarna, lila"
+modality = "written"
+pair = 3
+present_text = '''
+Dobra, brązowa jest przy strzałce, nad nią w górę czerwona. Z czerwonej w lewo do pomarańczowej, a z pomarańczowej, z pomarańczowej są dwie: w górę żółta i w lewo ciemnoniebieska. Wracam do czerwonej i w prawo do białej, od białej w dół do jasnozielonej, potem w prawo do różowej, w prawo do czarnej i od czarnej w górę do lila. Lila, lila to ostatnia, na samej górze.
+'''
+present_rationale = "Piszący powtarza całe kawałki frazy („z pomarańczowej, z pomarańczowej”, „lila, lila”), co koduje się jako powtórzenia."
+absent_text = '''
+Dobra, brązowa jest przy strzałce, nad nią w górę czerwona. Z czerwonej w lewo do pomarańczowej, a z pomarańczowej są dwie: w górę żółta i w lewo ciemnoniebieska. Wracam do czerwonej i w prawo do białej, od białej w dół do jasnozielonej, potem w prawo do różowej, dalej do czarnej i od czarnej w górę do lila. I to ostatnia, na samej górze.
+'''
+absent_rationale = "Ten sam opis bez powtórzonych słów i ciągów."
+
+# ---------------------------------------------------------------- Engelhardt 2011: disfluencies ↑
+[[pair]]
+article = "engelhardt_et_al_2011"
+measure = "disfluencies"
+direction = "more"
+population = "dorośli 18–35 lat"
+task = "Pisemny opis sieci kolorowych kropek tak, by ktoś inny mógł ją narysować. Sieć: start żółta (nad strzałką) → w górę czerwona (rozwidlenie); lewa gałąź 3 kropki: zielona, niebieska, biała; prawa gałąź 5 kropek: różowa, pomarańczowa, brązowa, czarna, fioletowa"
+modality = "written"
+pair = 1
+present_text = '''
+No to żółta, na dole, nad strzałką. Z żółtej w górę do czerwonej. Z czerwonej w prawo, znaczy w lewo, do zielonej, od zielonej w górę do do niebieskiej, i w prawo do białej. Wracam na czerwoną. W prawo do różowej, potem, potem w dół do pomarańczowej, w prawo do brązowej, w górę do czarnej i w prawo do tej, tej fioletowej. Koniec, fioletowa jest ostatnia.
+'''
+present_rationale = "Pisane w pośpiechu: jedna autopoprawka („w prawo, znaczy w lewo”) i trzy powtórzenia słów („do do”, „potem, potem”, „tej, tej”)."
+absent_text = '''
+No to żółta, na dole, nad strzałką. Z żółtej w górę do czerwonej. Z czerwonej w lewo do zielonej, od zielonej w górę do niebieskiej i w prawo do białej. Wracam na czerwoną. W prawo do różowej, potem w dół do pomarańczowej, w prawo do brązowej, w górę do czarnej i w prawo do fioletowej. Koniec, fioletowa jest ostatnia, da się narysować.
+'''
+absent_rationale = "Ten sam opis bez poprawek i powtórzeń."
+
+[[pair]]
+article = "engelhardt_et_al_2011"
+measure = "disfluencies"
+direction = "more"
+population = "dorośli 18–35 lat"
+task = "Pisemny opis sieci kolorowych kropek tak, by ktoś inny mógł ją narysować. Sieć: start jasnoniebieska (nad strzałką) → w górę czerwona (rozwidlenie); lewa gałąź 5 kropek: jasnozielona, ciemnozielona, lila, różowa, brązowa; prawa gałąź 3 kropki: biała, żółta, czarna"
+modality = "written"
+pair = 2
+present_text = '''
+Dobra, zaczynamy od jasnoniebieskiej, tej na dole. W górę czerwona. Od czerwonej w lewo, w lewo do jasnozielonej, potem do ciemnozielonej, w dół do lila, od lila do różowej, i w górę do do brązowej. Z powrotem czerwona. W prawo do białej, w górę do czarnej, a nie, najpierw do żółtej, a z niej do czarnej. Czarna, czarna jest na końcu, na samej górze po prawej. To wszystko.
+'''
+present_rationale = "Autopoprawka z cofnięciem się w opisie („a nie, najpierw do żółtej”) i trzy powtórzenia („w lewo, w lewo”, „do do”, „czarna, czarna”)."
+absent_text = '''
+Dobra, zaczynamy od jasnoniebieskiej, tej na dole przy strzałce, w górę czerwona. Od czerwonej w lewo do jasnozielonej, dalej do ciemnozielonej, potem w dół do lila, od lila do różowej i w górę do brązowej. Z powrotem czerwona. W prawo do białej, w górę do żółtej i dalej do czarnej. Czarna jest na końcu, na samej górze po prawej. To wszystko.
+'''
+absent_rationale = "Opis bez poprawek i bez powtórzeń."
+
+[[pair]]
+article = "engelhardt_et_al_2011"
+measure = "disfluencies"
+direction = "more"
+population = "dorośli 18–35 lat"
+task = "Pisemny opis sieci kolorowych kropek tak, by ktoś inny mógł ją narysować. Sieć: start brązowa (nad strzałką) → w górę czerwona (rozwidlenie); lewa gałąź 3 kropki z wyborem: pomarańczowa, od niej w górę żółta i w lewo ciemnoniebieska; prawa gałąź 5 kropek: biała, jasnozielona, różowa, czarna, lila"
+modality = "written"
+pair = 3
+present_text = '''
+Okej, brązowa, ta przy strzałce. Z brązowej w górę do czerwonej. Od czerwonej w prawo do białej, od białej w dół do jasnozielonej, z jasnozielonej do do różowej, w prawo do czarnej, od czarnej w górę do lila. Teraz czerwona, w lewo do pomarańczowej i tam się, tam się rozdziela, w górę do żółtej i w lewo do granatowej, sorry, ciemnoniebieskiej. Tyle, cała sieć.
+'''
+present_rationale = "Dwa powtórzenia („do do”, „tam się, tam się”) i poprawka nazwy koloru („do granatowej, sorry, ciemnoniebieskiej”)."
+absent_text = '''
+Okej, brązowa, ta przy strzałce. Z brązowej w górę do czerwonej. Od czerwonej w prawo do białej, od białej w dół do jasnozielonej, z jasnozielonej do różowej, w prawo do czarnej, od czarnej w górę do lila. Teraz czerwona, w lewo do pomarańczowej, i tam się rozdziela, w górę do żółtej i w lewo do ciemnoniebieskiej. Tyle, to cała sieć.
+'''
+absent_rationale = "Ten sam opis bez powtórzeń i poprawek."
+
+# ---------------------------------------------------------------- Frontiers 2025: wordcount ↓
+[[pair]]
+article = "frontiers_2025"
+measure = "wordcount"
+direction = "less"
+population = "nastolatki 12–18 lat"
+task = "Self-Defining Memory: pisemne wspomnienie ważnego wydarzenia sprzed co najmniej roku, które pomogło zrozumieć, kim się jest (zdanie podsumowania + opis dla wyobrażonego przyjaciela)"
+modality = "written"
+pair = 1
+present_text = '''
+Jak się przeprowadziliśmy do Gdańska i poszłam do nowej szkoły. To było w piątej klasie. Nikogo nie znałam, wszyscy mieli już swoje paczki. Na lekcjach nic nie mówiłam. Przez pierwszy tydzień siedziałam sama na przerwach i było mi przykro. Potem Ola zapytała, czy idę z nimi do sklepiku, i tak już zostało. Przyjaźnimy się do dziś. Wtedy zrozumiałam, że dam radę w nowym miejscu.
+'''
+present_rationale = "To samo wspomnienie zapisane w kilku krótkich zdaniach, bez rozwinięcia scen i uczuć, więc tekst jest wyraźnie krótszy."
+absent_text = '''
+Przeprowadzka do Gdańska i pierwszy dzień w nowej szkole. To było w piątej klasie, w październiku, więc rok szkolny już trwał i wszyscy w klasie mieli swoje paczki. Pamiętam, że wychowawczyni posadziła mnie w ostatniej ławce przy oknie i przez cały pierwszy tydzień siedziałam na przerwach sama na korytarzu, udając, że coś czytam w telefonie. Było mi strasznie głupio i wieczorami płakałam, że chcę wrócić do Torunia. W piątek Ola, która siedziała przede mną, odwróciła się i zapytała, czy idę z nimi do sklepiku. Poszłam i tak już zostało, przyjaźnimy się do dziś. Wtedy pierwszy raz poczułam, że umiem sobie poradzić w nowym miejscu, nawet jak na początku jest ciężko.
+'''
+absent_rationale = "Wspomnienie rozwinięte w szczegóły (miesiąc, ławka, telefon, płacz, Toruń), więc liczba słów jest zbliżona do średniej grupy kontrolnej (~100)."
+
+[[pair]]
+article = "frontiers_2025"
+measure = "wordcount"
+direction = "less"
+population = "nastolatki 12–18 lat"
+task = "Self-Defining Memory: pisemne wspomnienie ważnego wydarzenia sprzed co najmniej roku, które pomogło zrozumieć, kim się jest (zdanie podsumowania + opis dla wyobrażonego przyjaciela)"
+modality = "written"
+pair = 2
+present_text = '''
+Złamałem rękę przed finałem turnieju. Graliśmy w piłkę na boisku za blokiem, ktoś mnie podciął i źle upadłem. Na SOR-ze powiedzieli, że gips na sześć tygodni. Ręka bolała cały tydzień. Finał oglądałem z ławki, w bluzie drużyny. Byłem wściekły, ale chłopaki wygrali i dali mi potrzymać puchar. Od tego czasu wiem, że drużyna jest ważniejsza niż to, czy ja gram.
+'''
+present_rationale = "Krótka relacja w samych faktach: kontuzja, gips, finał z ławki, wniosek; mało szczegółów i opisu przeżyć."
+absent_text = '''
+Złamałem rękę tydzień przed finałem turnieju międzyszkolnego. To był maj, graliśmy w piłkę na boisku za blokiem, zwykła gra po lekcjach, i jeden chłopak z równoległej klasy wjechał mi wślizgiem w nogi. Poleciałem do przodu i podparłem się ręką, od razu poczułem, że coś chrupnęło. Mama zawiozła mnie na SOR, czekaliśmy chyba cztery godziny, a potem lekarz powiedział, że gips na sześć tygodni i o finale mogę zapomnieć. W dniu meczu siedziałem na ławce w bluzie drużyny, z ręką na temblaku, i darłem się na całe gardło. Chłopaki wygrali dwa do jednego i jako pierwszemu dali mi potrzymać puchar. Wtedy zrozumiałem, że drużyna jest ważniejsza niż to, czy akurat ja gram.
+'''
+absent_rationale = "To samo zdarzenie z rozbudowanymi szczegółami (kiedy, jak upadł, SOR, kibicowanie z ławki, wynik), więc tekst jest dłuższy."
+
+# ---------------------------------------------------------------- Frontiers 2025: ALD ↓
+[[pair]]
+article = "frontiers_2025"
+measure = "ALD"
+direction = "less"
+population = "nastolatki 12–18 lat"
+task = "Self-Defining Memory: pisemne wspomnienie ważnego wydarzenia sprzed co najmniej roku, które pomogło zrozumieć, kim się jest (zdanie podsumowania + opis dla wyobrażonego przyjaciela)"
+modality = "written"
+pair = 1
+present_text = '''
+Jak umarł mój dziadek. To było jak miałam dwanaście lat, w zimie. Wiedziałam, że jest chory na serce, ale nie myślałam, że to tak szybko będzie. Mama mi powiedziała rano przy śniadaniu, i ja nie wiedziałam, co mam zrobić, bo to było takie dziwne, że już go nie ma. Na pogrzebie to było najgorsze, że wszyscy byli, a jego nie było. Potem jak byłam u babci w mieszkaniu, to było tak cicho, bo on zawsze oglądał mecze albo się śmiał z czegoś. Wtedy doszło do mnie, że to na zawsze. Od tego czasu częściej jeżdżę do babci i chyba bardziej doceniam, że ktoś po prostu jest.
+'''
+present_rationale = "Treść niesiona w dużej mierze przez słowa funkcyjne i „być” („to było”, „że jest”, „jak byłam”, „że już go nie ma”), mało konkretnych rzeczowników, więc udział słów treściowych jest nieco niższy niż w tekście kontrolnym."
+absent_text = '''
+Jak umarł mój dziadek. Miałam wtedy dwanaście lat, to było zimą. Dziadek chorował na serce, ale nikt nie myślał, że to będzie tak szybko. Mama obudziła mnie rano i powiedziała, a ja tylko leżałam w łóżku i nie umiałam nawet płakać. To było dla mnie bardzo trudne, bo on był dla mnie jak drugi tata. To było dziwne. Na pogrzebie najgorsze było jego puste krzesło w kuchni, gdzie zawsze siedział i rozwiązywał krzyżówki. Potem u babci w mieszkaniu było strasznie cicho, bez radia i bez jego głupich żartów. Dopiero wtedy do mnie doszło, że on już nie wróci. Od tamtej zimy częściej jeżdżę do babci i bardziej doceniam, że mam bliskich obok.
+'''
+absent_rationale = "Ten sam głos nastolatki i to samo wspomnienie, ale z kilkoma konkretami (krzesło w kuchni, krzyżówki, radio, żarty). Daje to umiarkowanie wyższy udział słów treściowych niż w tekście z cechą."
+
+[[pair]]
+article = "frontiers_2025"
+measure = "ALD"
+direction = "less"
+population = "nastolatki 12–18 lat"
+task = "Self-Defining Memory: pisemne wspomnienie ważnego wydarzenia sprzed co najmniej roku, które pomogło zrozumieć, kim się jest (zdanie podsumowania + opis dla wyobrażonego przyjaciela)"
+modality = "written"
+pair = 2
+present_text = '''
+Jak pierwszy raz wystąpiłem na scenie. To było w szóstej klasie, na koniec roku w sali gimnastycznej, i miałem grać piosenkę na gitarze. Byłem tak zestresowany, że w ogóle nie wiedziałem, czy to dam radę zrobić. Jak już wyszedłem, to było tak, że wszyscy na mnie patrzyli, i nie wiedziałem, gdzie patrzeć. Na początku pomyliłem akord, ale potem jakoś to poszło i nawet było spoko. Jak skończyłem, to oni klaskali i to było naprawdę coś, czego się nie spodziewałem. Od tego czasu wiem, że jak się czegoś boję, to i tak mogę to zrobić, bo potem jest lepiej niż było.
+'''
+present_rationale = "Dużo „jak”, „to było”, „że”, „się”, „tak” i posiłkowego „być”, mniej konkretnych słów treściowych, więc gęstość leksykalna jest nieco niższa niż w tekście kontrolnym."
+absent_text = '''
+Mój pierwszy występ na scenie z gitarą. To była szósta klasa, apel na koniec roku, cała sala gimnastyczna pełna rodziców i nauczycieli. Przed wyjściem trzęsły mi się ręce i bałem się, że zapomnę chwyty. Na początku zagrałem za szybko i pomyliłem akord, ale pani od muzyki pokazała mi, żebym grał dalej. Refren już wyszedł dobrze i nawet trochę śpiewałem. To było dla mnie coś ważnego, bo wcześniej nigdy nie grałem przed tyloma ludźmi. Na końcu wszyscy klaskali, a mój brat krzyczał najgłośniej. Od tego czasu wiem, że jak się czegoś boję, to i tak warto spróbować, i potem zapisałem się do szkolnego zespołu.
+'''
+absent_rationale = "Zwykły tekst nastolatka z kilkoma konkretami więcej niż w wersji z cechą (sala gimnastyczna, chwyty, akord, refren, brat), co daje umiarkowanie wyższy udział słów treściowych."
+
+# ---------------------------------------------------------------- Frontiers 2025: MATTR ↓
+[[pair]]
+article = "frontiers_2025"
+measure = "MATTR"
+direction = "less"
+population = "nastolatki 12–18 lat"
+task = "Self-Defining Memory: pisemne wspomnienie ważnego wydarzenia sprzed co najmniej roku, które pomogło zrozumieć, kim się jest (zdanie podsumowania + opis dla wyobrażonego przyjaciela)"
+modality = "written"
+pair = 1
+present_text = '''
+Wyjazd na obóz żeglarski nad Mazury. To był mój pierwszy obóz bez rodziców. Spaliśmy w namiotach nad samym jeziorem. Na obozie było super, bo cały dzień byliśmy na wodzie. Pierwszego dnia na wodzie było mi niedobrze i chciałam wracać do domu. Potem zrobiło się lepiej, bo poznałam Zuzę i Zuza była ze mną w łódce. Z Zuzą cały czas się śmiałyśmy. Raz była burza i musieliśmy szybko płynąć do brzegu i bałam się, ale potem było fajnie, bo wszyscy byli razem przy ognisku. Wtedy zrozumiałam, że bez rodziców też jest fajnie i że sama sobie radzę. Od tamtego lata jeżdżę tam co roku, z Zuzą.
+'''
+present_rationale = "Te same słowa i zwroty wracają częściej niż w tekście kontrolnym („obóz/obozie”, „było”, „na wodzie”, „Zuza/z Zuzą”, „fajnie”), więc w oknach po 50 słów jest nieco mniej różnych wyrazów."
+absent_text = '''
+Wyjazd na obóz żeglarski nad Mazury. To był mój pierwszy wyjazd bez rodziców. Całe dnie pływaliśmy po jeziorze i uczyliśmy się wiązać węzły i stawiać żagle. Pierwszego dnia było mi niedobrze i chciałam dzwonić do mamy, żeby mnie zabrała. Potem poznałam Zuzę, która trafiła do mojej łódki, i od tamtej pory ciągle się śmiałyśmy. Raz była burza i musieliśmy szybko płynąć do brzegu, trzymałam linę tak mocno, że bolały mnie ręce. Wieczorem suszyliśmy ubrania przy ognisku i śpiewaliśmy piosenki. Na obozie było naprawdę super, najlepsze wakacje w życiu. Wtedy zrozumiałam, że bez rodziców też sobie poradzę. Od tamtego lata jeżdżę tam co roku, zawsze razem z Zuzą.
+'''
+absent_rationale = "Ta sama historia zwykłym słownictwem nastolatki, ale z mniejszą liczbą powtórzeń (zaimki i synonimy w miejsce powtarzanych słów), więc różnorodność leksykalna jest umiarkowanie wyższa."
+
+[[pair]]
+article = "frontiers_2025"
+measure = "MATTR"
+direction = "less"
+population = "nastolatki 12–18 lat"
+task = "Self-Defining Memory: pisemne wspomnienie ważnego wydarzenia sprzed co najmniej roku, które pomogło zrozumieć, kim się jest (zdanie podsumowania + opis dla wyobrażonego przyjaciela)"
+modality = "written"
+pair = 2
+present_text = '''
+Jak dostałem psa na urodziny. Miałem jedenaście lat i bardzo chciałem psa, ale rodzice mówili, że nie, bo to dużo roboty. W dzień urodzin tata powiedział, że jedziemy do schroniska. W schronisku był taki mały czarny pies z białą łapą i on od razu do mnie przyszedł. Wzięliśmy go do domu i dałem mu na imię Kapsel. Na początku był mały, a teraz jest duży i w ogóle ciągnie na smyczy. Codziennie wychodzę z nim na spacer, rano i wieczorem, nawet jak pada. Śpi u mnie w pokoju. Dzięki niemu wiem, że jak coś bardzo chcę, to muszę się tym zająć, a nie tylko chcieć.
+'''
+present_rationale = "Powtarzalne potoczne zwroty i wyrazy („no i”, „w ogóle”, „pies/psa”, „rodzice”, „go”, „chcę/chcieć”) przy zaimkach tam, gdzie wymaga ich polszczyzna, dają nieco niższy MATTR niż w tekście kontrolnym."
+absent_text = '''
+Kiedy dostałem psa na jedenaste urodziny. Od dawna chciałem mieć psa, ale rodzice mówili, że pies to obowiązek, a ja nawet nie sprzątam pokoju. W dniu urodzin tata zamiast tortu zawiózł mnie do schroniska za miastem. W ostatnim boksie siedział mały czarny pies z jedną białą łapą, podbiegł do kraty i lizał mi palce. Zabraliśmy go tego samego dnia i nazwałem go Kapsel. Dziś jest duży i ciągnie mnie na smyczy, gdzie chce. Wychodzę z nim rano przed szkołą i wieczorem po kolacji, nawet jak pada. Śpi teraz w moim pokoju, na starym kocu. Dzięki niemu wiem, że jak czegoś chcę, to muszę też o to dbać, a nie tylko się cieszyć.
+'''
+absent_rationale = "Ta sama historia z trochę bardziej zróżnicowanym słownictwem (schronisko za miastem, boks, krata, smycz, koc) i bez powtarzanych zwrotów, więc MATTR jest umiarkowanie wyższy."
+
+# ---------------------------------------------------------------- Frontiers 2025: textual_cohesion ↓
+[[pair]]
+article = "frontiers_2025"
+measure = "textual_cohesion"
+direction = "less"
+population = "nastolatki 12–18 lat"
+task = "Self-Defining Memory: pisemne wspomnienie ważnego wydarzenia sprzed co najmniej roku, które pomogło zrozumieć, kim się jest (zdanie podsumowania + opis dla wyobrażonego przyjaciela)"
+modality = "written"
+pair = 1
+present_text = '''
+Kłótnia z najlepszą przyjaciółką w siódmej klasie. Na przerwie Ania wzięła mój telefon i przeczytała na głos, co napisałam o Kindze. Wszyscy się śmiali, a Kinga wybiegła z płaczem. Było mi strasznie wstyd. Mama zauważyła, że coś jest nie tak, i powiedziała, żebym przeprosiła Kingę pierwsza. No i przeprosiłam ją w szatni. Z Anią już się nie przyjaźnię. Od tamtej pory nie piszę o nikim tego, czego nie powiedziałabym mu w oczy.
+'''
+present_rationale = "Naturalny tekst z normalnym udziałem spójników i zaimków na słowo, ale krótszy, więc łączna liczba środków spójności jest mniejsza. Tak jak w artykule, gdzie CS ADHD/kontrola ≈ 0,69 ≈ stosunek liczby słów. Ten przykład pokrywa się więc z fiszką wordcount."
+absent_text = '''
+Kłótnia z moją najlepszą przyjaciółką w siódmej klasie. Była przerwa przed matematyką i Ania wzięła mój telefon, a potem przeczytała na głos to, co napisałam o Kindze. Wszyscy się śmiali, a ona wybiegła z płaczem. Było mi strasznie wstyd. Przez tydzień w ogóle ze sobą nie rozmawiałyśmy, siedziałyśmy osobno i wracałyśmy też osobno. Mama to zauważyła i zapytała, więc jej wszystko opowiedziałam. Powiedziała, że to ja powinnam pierwsza przeprosić Kingę i nie czekać na Anię. Następnego dnia przeprosiłam ją w szatni i ona to przyjęła. Z Anią już się potem nie przyjaźniłam. Wtedy zrozumiałam, że nie można pisać o kimś tego, czego nie powiedziałabym mu prosto w oczy.
+'''
+absent_rationale = "Zdania powiązane spójnikami („i”, „a”, „więc”), zaimkami („ona”, „jej”, „to”, „ją”) i przysłówkami („potem”, „wtedy”, „już”), które spinają kolejne części opowieści."
+
+[[pair]]
+article = "frontiers_2025"
+measure = "textual_cohesion"
+direction = "less"
+population = "nastolatki 12–18 lat"
+task = "Self-Defining Memory: pisemne wspomnienie ważnego wydarzenia sprzed co najmniej roku, które pomogło zrozumieć, kim się jest (zdanie podsumowania + opis dla wyobrażonego przyjaciela)"
+modality = "written"
+pair = 2
+present_text = '''
+Zgubiłem się w Krakowie na wycieczce klasowej. Na rynku był tłum, a mój telefon się rozładował, i klasa poszła dalej beze mnie. Chodziłem w kółko koło Sukiennic chyba pół godziny i byłem przerażony. Potem przypomniałem sobie, że zbiórka jest pod Barbakanem, i zapytałem panią z kwiaciarni o drogę. Pobiegłem tam i wszyscy na mnie czekali. Od tego czasu wiem, że trzeba się uspokoić i zapytać kogoś o pomoc.
+'''
+present_rationale = "Zwykła, krótsza relacja z typowym udziałem spójników, zaimków i przysłówków na słowo; mniejsza łączna liczba środków spójności wynika z długości. Tak samo jest w artykule, gdzie efekt CS pokrywa się z wordcount."
+absent_text = '''
+Zgubiłem się w Krakowie na wycieczce klasowej. Byliśmy na rynku, wszędzie był tłum turystów, a mój telefon się rozładował. Klasa poszła dalej i nikt tego nie zauważył. Wpadłem w panikę i przez pół godziny chodziłem w kółko wokół Sukiennic. Potem przypomniałem sobie, że w planie była zbiórka pod Barbakanem o czternastej. Zapytałem więc panią z kwiaciarni o drogę, a ona pokazała mi Floriańską. Pobiegłem tamtędy i wszyscy już na mnie czekali. Wychowawczyni była blada, trochę na mnie nakrzyczała, ale widać było, że jej ulżyło. Od tamtej pory wiem, że trzeba się uspokoić i zapytać kogoś o pomoc. Teraz już sam jeżdżę pociągiem do babci.
+'''
+absent_rationale = "Zdania połączone spójnikami i zaimkami („a”, „i”, „więc”, „ona”, „mi”, „jej”, „tego”) oraz przysłówkami czasu („potem”, „już”, „teraz”), co daje dużo środków spójności."

@@ -24,9 +24,6 @@ def setup_logger(
     logs_level: LogLevel = "DEBUG",
     json_logs_level: LogLevel = "INFO",
 ) -> Any:
-    """
-    Configuration for loguru logger with console and file handlers
-    """
     logger.remove()
 
     if sys.stderr is not None:

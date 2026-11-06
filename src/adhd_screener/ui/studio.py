@@ -70,7 +70,6 @@ def _cards() -> list[Flashcard]:
 
 
 def _selected_card() -> Flashcard | None:
-    """The flashcard under discussion. Only staged ones can be discussed."""
     return next(
         (
             r

@@ -11,7 +11,7 @@ from adhd_screener.ui.flashcards import Flashcard
 
 pytestmark = pytest.mark.unit
 
-CARD = Flashcard(id="r", description="stara", source_fragment="f")
+CARD = Flashcard(id="r", description="stara", quotes=["f"])
 CARDS = [CARD, Flashcard("done", "d", "f", status="accepted")]
 
 
@@ -74,7 +74,7 @@ def test_detached_add_uses_doctor_comment_as_source() -> None:
     assert reply.proposal is not None
     card = reply.proposal.new_flashcard
     assert card is not None
-    assert card.source_fragment == "dodaj fiszkę o pauzach"
+    assert card.source == "dodaj fiszkę o pauzach"
     assert (card.id, card.origin, card.status) == ("nowa-fiszka", "manual", "staged")
     assert (card.measure, card.feature) == ("liczba pauz", "pauzy")
 

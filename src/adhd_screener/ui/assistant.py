@@ -71,7 +71,7 @@ def build_prompt(card: Flashcard, request: str) -> str:
             "direction": card.direction,
             "population": card.population,
             "description": card.description,
-            "source_fragment": card.source_fragment,
+            "source_fragment": card.source,
         },
         ensure_ascii=False,
     )
@@ -108,7 +108,6 @@ class FlashcardAssistant:
     def _ask[T: BaseModel](
         self, prompt: str, system_prompt: str, schema: type[T]
     ) -> T | str:
-        """Parsed payload, or the text to show the doctor when the call failed."""
         try:
             content = self._llm.ask(
                 prompt=prompt,
@@ -127,7 +126,6 @@ class FlashcardAssistant:
             return UNPARSABLE_TEXT
 
     def reply_detached(self, request: str, cards: list[Flashcard]) -> AssistantReply:
-        """Chat with no flashcard selected: add a new one or delete staged ones."""
         payload = self._ask(
             build_detached_prompt(cards, request),
             self._detached_prompt,
@@ -144,7 +142,7 @@ class FlashcardAssistant:
             new_card = Flashcard(
                 id=card_id,
                 description=description,
-                source_fragment=request.strip(),
+                quotes=[request.strip()],
                 measure=payload.measure.strip(),
                 feature=payload.feature.strip(),
                 section=MANUAL_SECTION,
