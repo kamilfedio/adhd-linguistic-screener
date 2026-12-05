@@ -4,31 +4,30 @@ version = "0.1.0"
 description = "ADHD screener tool - Bachelor Thesis"
 readme = "README.md"
 
-authors = [
-   {name = "Kamil Fedio", email="kamilf827@gmail.com"}
-]
+authors = [{ name = "Kamil Fedio", email = "kamilf827@gmail.com" }]
 
 requires-python = ">=3.12"
 dependencies = [
     "docling>=2.126.0",
-    "google-genai>=2.23.0",
+    "fastapi>=0.162.2",
     "loguru>=0.7.3",
-    "mlx-lm>=0.31.3",
     "openai>=3.10.0",
     "pydantic>=2.13.4",
     "pydantic-settings>=2.15.0",
     "python-dotenv>=1.2.2",
-    "qdrant-client>=1.19.0",
     "sentence-transformers>=5.7.0",
+    "sqlite-vec==0.1.9",
     "streamlit>=1.65.0",
     "torchvision>=0.28.0",
     "transformers>=5.15.0",
+    "uvicorn>=0.54.0",
 ]
 
 [dependency-groups]
 dev = [
     "basedpyright>=1.39.7",
     "deepeval>=4.2.2",
+    "import-linter>=2.15",
     "ipykernel>=7.3.0",
     "poethepoet>=0.48.0",
     "pre-commit>=4.6.0",
@@ -61,14 +60,14 @@ packages = ["src/adhd_screener"]
 [tool.ruff]
 target-version = "py312"
 line-length = 88
-extend-exclude = ["notebooks", "tools/experiments*"]  # throwaway scripts
+extend-exclude = ["notebooks"]
 
 [tool.ruff.lint]
-select = ["E","W","F","I","B","UP","S","PT","T20","N" ]
+select = ["E", "W", "F", "I", "B", "UP", "S", "PT", "T20", "N"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**/*.py" = ["S101"]
-"src/adhd_screener/wordlists.py" = ["E501"]  # Polish word lists
+"src/adhd_screener/screening/wordlists.py" = ["E501"] # Polish word lists
 
 [tool.ruff.format]
 quote-style = "double"
@@ -91,43 +90,115 @@ markers = [
     "unit: fast tests without network, model downloads, or Ollama",
     "slow: tests that are expected to take more than a few seconds",
     "embeddings: tests for embedding clients, vector shape, and similarity semantics",
-    "llm: tests requiring a local LLM runtime such as Ollama",
 ]
 
 [tool.poe]
-executor = {type="virtualenv", location="./.venv"}
-
-[tool.poe.tasks.embed]
-args=[
-    {name="model", default="OPI-PIB/PolDense-400M"},
-    {name="text", required=true},
-]
-script = "adhd_screener.clients.embeddings"
+executor = { type = "virtualenv", location = "./.venv" }
 
 [tool.poe.tasks.load_document]
-args=[
-    {name="path", required=true},
-]
-script = "adhd_screener.services.document_loader"
-
-[tool.poe.tasks.llm_ask]
-args=[
-    {name="prompt", required=true},
-]
-cmd = "python -m adhd_screener.clients.llm --ask-mode --prompt \"${prompt}\""
-
-[tool.poe.tasks.llm_chat]
-args=[
-    {name="system_prompt"},
-]
-script = "adhd_screener.clients.llm"
+cmd = "python -m adhd_screener.app.load_document_cli"
 
 [tool.poe.tasks.pipeline_extract]
-args=[
-    {name="path", required=true},
-    {name="output"},
-]
-script = "adhd_screener.pipelines.extract"
+cmd = "python -m adhd_screener.app.extract_cli"
 
 [tool.poe.tasks.ui]
 cmd = "streamlit run src/adhd_screener/ui/app.py"
+
+[tool.importlinter]
+root_package = "adhd_screener"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Contracts are a leaf"
+type = "forbidden"
+source_modules = ["adhd_screener.contracts"]
+forbidden_modules = [
+    "adhd_screener.api",
+    "adhd_screener.app",
+    "adhd_screener.infra",
+    "adhd_screener.knowledge",
+    "adhd_screener.screening",
+    "adhd_screener.ui",
+]
+
+[[tool.importlinter.contracts]]
+name = "Infra does not import the domain, app, api or ui"
+type = "forbidden"
+source_modules = ["adhd_screener.infra"]
+forbidden_modules = [
+    "adhd_screener.api",
+    "adhd_screener.app",
+    "adhd_screener.knowledge",
+    "adhd_screener.screening",
+    "adhd_screener.ui",
+]
+
+[[tool.importlinter.contracts]]
+name = "Only app reads Config"
+type = "forbidden"
+source_modules = [
+    "adhd_screener.api",
+    "adhd_screener.contracts",
+    "adhd_screener.conversation",
+    "adhd_screener.infra",
+    "adhd_screener.judge",
+    "adhd_screener.knowledge",
+    "adhd_screener.llm",
+    "adhd_screener.pipelines",
+    "adhd_screener.screening",
+    "adhd_screener.services",
+    "adhd_screener.ui",
+]
+forbidden_modules = ["adhd_screener.config"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "Only infra imports the adapter libraries"
+type = "forbidden"
+source_modules = [
+    "adhd_screener.__main__",
+    "adhd_screener.api",
+    "adhd_screener.app",
+    "adhd_screener.config",
+    "adhd_screener.contracts",
+    "adhd_screener.conversation",
+    "adhd_screener.judge",
+    "adhd_screener.knowledge",
+    "adhd_screener.llm",
+    "adhd_screener.logger",
+    "adhd_screener.pipelines",
+    "adhd_screener.schemas",
+    "adhd_screener.screening",
+    "adhd_screener.services",
+    "adhd_screener.ui",
+]
+forbidden_modules = [
+    "openai",
+    "sqlite_vec",
+    "sentence_transformers",
+    "transformers",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "Only api imports fastapi and starlette"
+type = "forbidden"
+source_modules = [
+    "adhd_screener.__main__",
+    "adhd_screener.app",
+    "adhd_screener.config",
+    "adhd_screener.contracts",
+    "adhd_screener.conversation",
+    "adhd_screener.judge",
+    "adhd_screener.knowledge",
+    "adhd_screener.llm",
+    "adhd_screener.logger",
+    "adhd_screener.pipelines",
+    "adhd_screener.schemas",
+    "adhd_screener.screening",
+    "adhd_screener.services",
+    "adhd_screener.ui",
+    "adhd_screener.infra",
+]
+forbidden_modules = ["fastapi", "starlette"]
+allow_indirect_imports = true

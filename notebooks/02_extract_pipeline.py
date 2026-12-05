@@ -15,10 +15,10 @@ def _():
     import pandas as pd
     from loguru import logger
 
-    from adhd_screener.clients import LLMClient
+    from adhd_screener.infra.llm import LLMClient
     from adhd_screener.config import Config
+    from adhd_screener.llm import extract_json_content
     from adhd_screener.pipelines.utils import (
-        extract_json_content,
         is_literature_review_attribution,
         norm_metric_name,
     )
@@ -46,10 +46,7 @@ def _():
 def _(Config, DocumentLoader, LLMClient):
     config = Config()
 
-    document_loader = DocumentLoader(
-        save_path=config.document_loader.save_path,
-        save_raw_path=config.document_loader.raw_path,
-    )
+    document_loader = DocumentLoader()
     llm = LLMClient(
         url=config.open_ai.url,
         api_key=config.open_ai.api_key.get_secret_value(),
@@ -659,7 +656,7 @@ def _(mo):
     mo.md(r"""
     ## Kiedy generować przykłady
 
-    Funkcje liczące miary żyją w `adhd_screener.metrics` (rejestr `METRICS`) i nic nie wiedzą o fiszkach. Decyzję podejmuje kod (`adhd_screener.analysis.example_decision`), bez LLM:
+    Funkcje liczące miary żyją w `adhd_screener.screening.metrics` (rejestr `METRICS`) i nic nie wiedzą o fiszkach. Decyzję podejmuje kod (`adhd_screener.screening.matching.example_decision`), bez LLM:
 
     1. `speech_only`: zjawisko mowy (przerwy, tempo), dokładne dopasowanie nazwy. W tekście pisanym nie da się go pokazać, więc **nie generujemy**.
     2. `needs_annotation`: miara wymaga ręcznej anotacji (np. gęstość grafu fabuły), więc **nie generujemy**.
@@ -675,8 +672,8 @@ def _(mo):
 
 @app.cell
 def _(mo, pd):
-    from adhd_screener.matching import example_decision, match_metric
-    from adhd_screener.metrics import METRICS
+    from adhd_screener.screening.matching import example_decision, match_metric
+    from adhd_screener.screening.metrics import METRICS
 
     GENERATE_EXAMPLES = {"judged", "unknown"}  # decisions that get generated examples
 
@@ -759,10 +756,10 @@ def _(mo):
 
     1. Tekst z cechą i bez cechy generujemy **niezależnie**, z tego samego scenariusza lub bodźca (`task`), oba w tym samym potocznym rejestrze pisanym. Nigdy nie przepisujemy jednego w drugi.
     2. Długości w granicach ±20%.
-    3. Bramka w kodzie: miara fiszki musi różnić się w kierunku fiszki (rejestr `METRICS` z `adhd_screener.metrics`).
+    3. Bramka w kodzie: miara fiszki musi różnić się w kierunku fiszki (rejestr `METRICS` z `adhd_screener.screening.metrics`).
     4. Bramka rejestru: podobna liczba formalnych spójników (ponieważ, następnie, oraz, również, aby, dlatego) w obu tekstach.
     5. Bez ponawiania prób: para, która nie przejdzie bramek, odpada.
-    6. Zwykły tekst pisany: bez wypełniaczy, pauz i wielokropków (jak w `measure.py`).
+    6. Zwykły tekst pisany: bez wypełniaczy, pauz i wielokropków.
     """)
     return
 

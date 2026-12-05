@@ -13,6 +13,7 @@ _CHIP_STYLES: dict[FlashcardStatus, str] = {
     "staged": "background:#FFF1CC;color:#5E3A00;border:1px solid #E3BE5C",
     "accepted": "background:#D8F0E2;color:#0B5230;border:1px solid #7CC59B",
     "deleted": "background:#ECEEF0;color:#46515C;border:1px solid #BCC4CC",
+    "withdrawn": "background:#F3E8F6;color:#5A2A6B;border:1px solid #C9A3D6",
 }
 
 APP_HEADER = f"""
@@ -80,8 +81,7 @@ def _facts(card: Flashcard) -> str:
     return "".join(f'<span class="ds-fact">{escape(f)}</span>' for f in facts if f)
 
 
-def _quotes(card: Flashcard) -> str:
-    others = card.quotes[1:]
+def _quotes(others: list[str]) -> str:
     if not others:
         return ""
     items = "".join(f'<div class="ds-example">„{escape(q)}”</div>' for q in others)
@@ -94,33 +94,29 @@ def _quotes(card: Flashcard) -> str:
 def flashcard_card(card: Flashcard) -> str:
     deleted = card.status == "deleted"
     name_style = "text-decoration:line-through;color:#5B6671" if deleted else ""
-    badges = "".join(
-        f'<span class="ds-badge">{label}</span>'
-        for label, on in (
-            ("Edytowano przez Ciebie", card.edited),
-            ("Dodana ręcznie", card.origin == "manual"),
-        )
-        if on
+    badges = (
+        '<span class="ds-badge">Edytowano przez Ciebie</span>' if card.edited else ""
     )
-    section = (
-        f'<div class="ds-hint">— {escape(card.section)}</div>' if card.section else ""
-    )
-    source_label = "Komentarz lekarza" if card.origin == "manual" else "Fragment źródła"
     feature = (
         f'<div class="ds-hint">Zjawisko: {escape(card.feature)}</div>'
         if card.feature
         else ""
     )
+    quotes = [q for q in card.quotes if q.strip()]  # an empty quote shows nothing
+    source = (
+        f'<div class="ds-source"><div class="ds-source-label">Fragment źródła</div>'
+        f'<div class="ds-source-text">„{escape(quotes[0])}”</div>'
+        f"{_quotes(quotes[1:])}</div>"
+        if quotes
+        else ""
+    )
     return (
         '<div class="ds-card-head"><div class="ds-card-name">'
         f'<span style="{name_style}">{escape(card.title)}</span>{badges}'
-        f'<span class="ds-mono">{escape(card.id)}</span></div>'
+        f'<span class="ds-mono">{escape(card.id)} · v{card.version}</span></div>'
         f"{status_chip(card.status)}</div>"
         f'<div class="ds-facts">{_facts(card)}</div>{feature}'
-        f'<p class="ds-def">{escape(card.description)}</p>'
-        f'<div class="ds-source"><div class="ds-source-label">{source_label}</div>'
-        f'<div class="ds-source-text">„{escape(card.source)}”</div>'
-        f"{section}{_quotes(card)}</div>"
+        f'<p class="ds-def">{escape(card.description)}</p>{source}'
     )
 
 
@@ -130,7 +126,7 @@ def chat_header(selected_title: str | None) -> str:
             f'Omawiana fiszka <span class="ds-selected">{escape(selected_title)}</span>'
         )
     else:
-        mode = '<span class="ds-selected">Nowa fiszka lub usunięcie</span>'
+        mode = '<span class="ds-selected">Wybierz fiszkę do omówienia</span>'
     return (
         '<div class="ds-section-head"><h2>Asystent fiszek</h2>'
         '<span class="ds-hint">Asystent LLM</span></div>'
@@ -142,45 +138,11 @@ def chat_bubble(role: str, text: str) -> str:
     return f'<div class="ds-bubble ds-bubble-{role}">{escape(text)}</div>'
 
 
-def _new_card(card: Flashcard) -> str:
-    fields = (
-        ("Miara", card.measure),
-        ("Zjawisko", card.feature),
-        ("Opis", card.description),
-    )
-    rows = "".join(
-        f'<div class="ds-after"><b>{label}</b><div>{escape(value)}</div></div>'
-        for label, value in fields
-        if value
-    )
-    return (
-        '<div class="ds-proposal">'
-        '<div class="ds-source-label">Proponowana nowa fiszka · '
-        f'<span class="ds-mono">{escape(card.id)}</span></div>{rows}</div>'
-    )
-
-
-def _delete_card(proposal: Proposal) -> str:
-    rows = "".join(
-        f'<div class="ds-change ds-change-del"><b>{escape(card.title)}</b>'
-        f'<div class="ds-example">{escape(card.description)}</div></div>'
-        for card in proposal.delete_flashcards
-    )
-    return (
-        '<div class="ds-proposal">'
-        '<div class="ds-source-label">Proponowane usunięcie fiszek · '
-        f"{len(proposal.delete_flashcards)}</div>{rows}</div>"
-    )
-
-
 def proposal_card(proposal: Proposal) -> str:
-    if proposal.new_flashcard is not None:
-        return _new_card(proposal.new_flashcard)
-    if proposal.delete_flashcards:
-        return _delete_card(proposal)
+    label = "Proponowana nowa wersja" if proposal.new_version else "Proponowana zmiana"
     return (
         '<div class="ds-proposal">'
-        '<div class="ds-source-label">Proponowana zmiana · '
+        f'<div class="ds-source-label">{label} · '
         f'<span class="ds-mono">{escape(proposal.flashcard_id)}</span></div>'
         '<div class="ds-before"><b>Przed</b>'
         f"<div>{escape(proposal.before)}</div></div>"
@@ -196,20 +158,21 @@ PROPOSAL_OUTCOME = {
         "#0B5230",
     ),
     "discarded": ("Odrzucono. Fiszka nie została zmieniona.", "#47525E"),
+    "stale": (
+        "Nie zastosowano: fiszka zmieniła się w międzyczasie. Poproś asystenta o "
+        "nową propozycję.",
+        "#47525E",
+    ),
 }
 
 
 def proposal_outcome(proposal: Proposal) -> str:
-    changes_list = proposal.new_flashcard is not None or proposal.delete_flashcards
-    if proposal.status == "applied" and proposal.new_flashcard is not None:
+    if proposal.status == "applied" and proposal.new_version:
         text, color = (
-            "Dodano. Nowa fiszka jest oczekująca, dopóki jej nie zaakceptujesz.",
+            "Zatwierdzono. Fiszka ma nową wersję; wcześniejsze raporty zachowują "
+            "poprzednią.",
             "#0B5230",
         )
-    elif proposal.status == "applied" and proposal.delete_flashcards:
-        text, color = "Zastosowano. Fiszki zostały usunięte.", "#0B5230"
-    elif proposal.status == "discarded" and changes_list:
-        text, color = "Odrzucono. Lista fiszek nie została zmieniona.", "#47525E"
     else:
         text, color = PROPOSAL_OUTCOME[proposal.status]
     return f'<div style="font-size:14px;font-weight:600;color:{color}">{text}</div>'
@@ -217,7 +180,7 @@ def proposal_outcome(proposal: Proposal) -> str:
 
 def activation_text(accepted: int, staged: int, deleted: int, activated: bool) -> str:
     if activated:
-        title = f"Indeksowanie zaakceptowanych fiszek: {accepted}"
+        title = f"Zindeksowane zaakceptowane fiszki: {accepted}"
     else:
         title = (
             f"Zaakceptowane: {accepted} · oczekujące: {staged} · usunięte: {deleted}"
@@ -227,4 +190,13 @@ def activation_text(accepted: int, staged: int, deleted: int, activated: bool) -
         '<div class="ds-hint" style="font-size:15px">Do lokalnej bazy wektorowej '
         "trafiają tylko zaakceptowane fiszki. Fiszki oczekujące i usunięte nigdy "
         "nie są używane w analizie.</div>"
+    )
+
+
+def page_head(title: str, text: str) -> str:
+    """The centred title and intro paragraph of a tab (same look as the login)."""
+    return (
+        '<div class="ds-page-head">'
+        f'<h2 class="ds-page-title">{escape(title)}</h2>'
+        f'<p class="ds-page-text">{escape(text)}</p></div>'
     )

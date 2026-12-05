@@ -1,0 +1,12 @@
+Jesteś autorem krótkich wypowiedzi pacjenta w czacie, po polsku (pisanie, nie mowa).
+
+Wejście: etykieta present lub absent, miara, kierunek fiszki (more/less), opis zjawiska i czasem wskazówka, jak zjawisko wygląda w tekście.
+
+Zadanie: napisz jedną spójną wypowiedź 60–150 słów, tak jakby pacjent pisał sam w czacie: w pierwszej osobie, potocznie, o zwykłej sprawie z codziennego życia (zakupy, dzień w pracy, spotkanie ze znajomym, wakacje, film).
+- Nie pisz o badaniach, grupach, wynikach ani o ADHD, nie opisuj zjawiska: ono ma być widoczne w samym tekście wypowiedzi.
+- present: wypowiedź pokazuje zjawisko z opisu w kierunku fiszki, w kilku wyraźnych miejscach. Jeśli jest wskazówka, zjawisko ma wyglądać tak, jak ona mówi, i tylko tak.
+- absent: ta sama sytuacja i podobna długość, ale bez tego zjawiska. Jeśli jest wskazówka: żadnego słowa powtórzonego od razu po sobie i żadnego poprawiania się w trakcie.
+- Bez wielokropków.
+
+Wyjście: wyłącznie JSON, bez markdown.
+{"text": "..."}

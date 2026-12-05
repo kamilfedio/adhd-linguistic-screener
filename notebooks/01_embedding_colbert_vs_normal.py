@@ -19,12 +19,12 @@ def _():
 
 @app.cell
 def _():
-    from adhd_screener.clients import EmbeddingsClient
+    from adhd_screener.infra.embeddings import SentenceTransformerEmbedder
     from adhd_screener.config import Config
 
     config = Config()
 
-    embeddings_client = EmbeddingsClient()
+    embeddings_client = SentenceTransformerEmbedder()
     return config, embeddings_client
 
 
@@ -138,7 +138,7 @@ def _(mo):
 
 @app.cell
 def _(config):
-    from adhd_screener.clients import LLMClient
+    from adhd_screener.infra.llm import LLMClient
 
     client = LLMClient(
         url=config.open_ai.url,
@@ -1227,7 +1227,7 @@ def _(cmp_pair, cmp_rows, cmp_topic, eval_results, mo, pair_embeddings):
 
     ## 1. Pytanie badawcze
 
-    Czy gotowe embeddingi zdań (`EmbeddingsClient`, 1024 wymiary, znormalizowane L2) wychwytują językowy styl związany z ADHD w trzech kategoriach: `loops` (pętle, powtarzanie), `verbosity` (nadmiar szczegółów, dygresje), `narration` (narracja strumieniem świadomości)?
+    Czy gotowe embeddingi zdań (`SentenceTransformerEmbedder`, 1024 wymiary, znormalizowane L2) wychwytują językowy styl związany z ADHD w trzech kategoriach: `loops` (pętle, powtarzanie), `verbosity` (nadmiar szczegółów, dygresje), `narration` (narracja strumieniem świadomości)?
 
     ## 2. Dane
 

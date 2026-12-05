@@ -1,23 +1,44 @@
-import re
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from typing import Literal
 
-from adhd_screener.schemas import FlashcardSchema
+from adhd_screener import contracts
+from adhd_screener.knowledge.assistant import Proposal
 
-FlashcardStatus = Literal["staged", "accepted", "deleted"]
-FlashcardFilter = Literal["all", "staged", "accepted", "deleted"]
-ProposalStatus = Literal["pending", "applied", "discarded"]
+__all__ = [
+    "FILTER_LABELS",
+    "STATUS_LABELS",
+    "ChatMessage",
+    "Flashcard",
+    "FlashcardFilter",
+    "FlashcardStatus",
+    "Proposal",
+    "count_by_status",
+    "filter_flashcards",
+    "initial_messages",
+]
+
+FlashcardStatus = Literal["staged", "accepted", "deleted", "withdrawn"]
+FlashcardFilter = Literal["all", "staged", "accepted", "deleted", "withdrawn"]
+
 
 STATUS_LABELS: dict[FlashcardStatus, str] = {
     "staged": "Oczekująca",
     "accepted": "Zaakceptowana",
     "deleted": "Usunięta",
+    "withdrawn": "Wycofana",
 }
 FILTER_LABELS: dict[FlashcardFilter, str] = {
     "all": "Wszystkie",
     "staged": "Oczekujące",
     "accepted": "Zaakceptowane",
     "deleted": "Usunięte",
+    "withdrawn": "Wycofane",
+}
+VIEW_STATUS: dict[contracts.CardStatus, FlashcardStatus] = {
+    "proposed": "staged",
+    "accepted": "accepted",
+    "rejected": "deleted",
+    "withdrawn": "withdrawn",
 }
 
 
@@ -30,10 +51,9 @@ class Flashcard:
     direction: str = ""
     population: str = ""
     quotes: list[str] = field(default_factory=list)
-    section: str | None = None
     status: FlashcardStatus = "staged"
     edited: bool = False
-    origin: Literal["extracted", "manual"] = "extracted"
+    version: int = 1
 
     @property
     def title(self) -> str:
@@ -47,37 +67,21 @@ class Flashcard:
         return self.quotes[0] if self.quotes else ""
 
     @classmethod
-    def from_schema(cls, card: FlashcardSchema) -> "Flashcard":
+    def from_contract(
+        cls, card: contracts.Flashcard, *, edited: bool = False
+    ) -> "Flashcard":
+        """A stored card: its contract id and version, the Studio status."""
         return cls(
-            id=slugify(f"{card.measure}-{card.direction}-{card.population}"),
+            id=card.id,
             description=card.description,
             measure=card.measure,
             feature=card.feature,
             direction=card.direction,
             population=card.population,
-            quotes=card.quotes,
-        )
-
-
-@dataclass(frozen=True)
-class Proposal:
-    flashcard_id: str
-    before: str
-    after: str
-    delete_flashcards: list[Flashcard] = field(default_factory=list)
-    new_flashcard: Flashcard | None = None
-    status: ProposalStatus = "pending"
-
-    @property
-    def changes_description(self) -> bool:
-        return self.after.strip() != self.before.strip()
-
-    @property
-    def has_changes(self) -> bool:
-        return (
-            self.changes_description
-            or bool(self.delete_flashcards)
-            or self.new_flashcard is not None
+            quotes=list(card.quotes),
+            status=VIEW_STATUS[card.status],
+            edited=edited,
+            version=card.version,
         )
 
 
@@ -94,6 +98,7 @@ def count_by_status(cards: list[Flashcard]) -> dict[FlashcardFilter, int]:
         "staged": 0,
         "accepted": 0,
         "deleted": 0,
+        "withdrawn": 0,
     }
     for card in cards:
         counts[card.status] += 1
@@ -104,73 +109,12 @@ def filter_flashcards(cards: list[Flashcard], flt: FlashcardFilter) -> list[Flas
     return [card for card in cards if flt == "all" or card.status == flt]
 
 
-def set_status(
-    cards: list[Flashcard], card_id: str, status: FlashcardStatus
-) -> list[Flashcard]:
-    return [
-        replace(card, status=status) if card.id == card_id else card for card in cards
-    ]
-
-
-def accept_all_staged(cards: list[Flashcard]) -> list[Flashcard]:
-    return [
-        replace(card, status="accepted") if card.status == "staged" else card
-        for card in cards
-    ]
-
-
-def merge_new_flashcards(
-    existing: list[Flashcard], incoming: list[Flashcard]
-) -> list[Flashcard]:
-    known = {card.id for card in existing}
-    return existing + [card for card in incoming if card.id not in known]
-
-
-def slugify(text: str) -> str:
-    return re.sub(r"[^\w]+", "-", text.strip().lower()).strip("-_")
-
-
-def unique_flashcard_id(base: str, existing: list[Flashcard]) -> str:
-    slug = slugify(base) or "nowa-fiszka"
-    known = {card.id for card in existing}
-    candidate, n = slug, 2
-    while candidate in known:
-        candidate = f"{slug}-{n}"
-        n += 1
-    return candidate
-
-
-def apply_proposal(cards: list[Flashcard], proposal: Proposal) -> list[Flashcard]:
-    if proposal.new_flashcard is not None:
-        new = replace(
-            proposal.new_flashcard,
-            id=unique_flashcard_id(proposal.new_flashcard.id, cards),
-        )
-        return [*cards, new]
-    if proposal.delete_flashcards:
-        doomed = {card.id for card in proposal.delete_flashcards}
-        return [
-            replace(card, status="deleted")
-            if card.id in doomed and card.status == "staged"
-            else card
-            for card in cards
-        ]
-    return [
-        replace(card, description=proposal.after, edited=True)
-        if card.id == proposal.flashcard_id
-        and card.status == "staged"
-        and proposal.changes_description
-        else card
-        for card in cards
-    ]
-
-
 def initial_messages() -> list[ChatMessage]:
     return [
         ChatMessage(
             "bot",
-            "Wybierz oczekującą fiszkę po lewej i napisz, jak zmienić jej opis. "
-            "Gdy żadna fiszka nie jest wybrana, napisz, jaką fiszkę dodać albo "
-            "którą usunąć. Zaakceptowanych fiszek nie można edytować.",
+            "Wybierz fiszkę po lewej i napisz, jak zmienić jej opis. Zastosowana "
+            "zmiana oczekującej fiszki zmienia jej opis, a zatwierdzona zmiana "
+            "zaakceptowanej fiszki tworzy jej nową wersję.",
         )
     ]

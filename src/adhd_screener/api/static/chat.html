@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Rozmowa przed wizytą</title>
+<style>
+body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+.msg { padding: .5rem .75rem; border-radius: .5rem; margin: .5rem 0; white-space: pre-wrap; }
+.patient { background: #e8f0fe; margin-left: 3rem; }
+.assistant { background: #f1f1f1; margin-right: 3rem; }
+textarea { width: 100%; min-height: 6rem; box-sizing: border-box; }
+[hidden] { display: none; }
+</style>
+</head>
+<body>
+<h1>Rozmowa przed wizytą</h1>
+<p id="error" hidden></p>
+<section id="consent" hidden>
+  <p>To jest pisana rozmowa z asystentem przed wizytą u specjalisty. Rozmowa nie jest diagnozą i nie zobaczysz tu żadnych wyników. Twoje wypowiedzi są anonimizowane, a następnie przekazywane specjaliście. Prosimy, nie podawaj danych osobowych.</p>
+  <button id="agree">Zgadzam się</button>
+</section>
+<section id="chat" hidden>
+  <div id="messages"></div>
+  <textarea id="text" placeholder="Napisz odpowiedź..."></textarea>
+  <button id="send">Wyślij</button>
+  <button id="end">Zakończ rozmowę</button>
+</section>
+<p id="done" hidden>Dziękujemy za rozmowę. Możesz zamknąć tę stronę.</p>
+<script>
+const $ = (id) => document.getElementById(id);
+const EXPIRED = "Ten link wygasł albo rozmowa została zakończona.";
+const ERRORS = { 401: "Otwórz rozmowę z otrzymanego linku.", 409: "Najpierw wyraź zgodę na rozmowę.", 410: EXPIRED, 404: EXPIRED };
+
+async function post(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+  if (!r.ok) {
+    $("error").textContent = ERRORS[r.status] || "Wystąpił błąd. Spróbuj ponownie.";
+    $("error").hidden = false;
+    throw new Error(r.status);
+  }
+  $("error").hidden = true;
+  return r.json();
+}
+
+function show(id) {
+  for (const s of ["consent", "chat", "done"]) $(s).hidden = s !== id;
+}
+
+function add(role, text) {
+  const div = document.createElement("div");
+  div.className = "msg " + role;
+  div.textContent = text;
+  $("messages").appendChild(div);
+}
+
+$("agree").onclick = () => post("/api/patient/consent").then(({ reply }) => {
+  show("chat");
+  add("assistant", reply);
+});
+
+$("send").onclick = async () => {
+  const text = $("text").value.trim();
+  if (!text) return;
+  $("send").disabled = true;
+  try {
+    const { reply } = await post("/api/patient/messages", { text });
+    add("patient", text);
+    add("assistant", reply);
+    $("text").value = "";
+  } finally {
+    $("send").disabled = false;
+  }
+};
+
+$("end").onclick = () => post("/api/patient/close").then(() => show("done"));
+
+const token = new URLSearchParams(location.hash.slice(1)).get("t");
+history.replaceState(null, "", location.pathname);
+(token ? post("/api/patient/session", { token }) : Promise.resolve()).then(() => show("consent"));
+</script>
+</body>
+</html>

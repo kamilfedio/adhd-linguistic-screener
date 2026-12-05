@@ -1,29 +1,29 @@
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from loguru import logger
 from pydantic import ValidationError
 
-from adhd_screener.clients.llm import CompletionError, LLMClient
-from adhd_screener.config import Config
+from adhd_screener.llm import (
+    LLM,
+    extract_json_content,
+    load_prompt,
+    quote_span,
+)
 from adhd_screener.schemas import FlashcardSchema, Metric, Statement
-from adhd_screener.services import DocumentChunk, DocumentChunker, DocumentLoader
+from adhd_screener.services import DocumentChunk, DocumentChunker
 
 from .utils import (
-    SupportsLLMAsk,
     SupportsLoad,
     describe,
-    extract_json_content,
     is_hedged,
     is_literature_review_attribution,
     is_own_result,
     is_review,
-    load_prompt,
     majority,
     merge_glossary,
-    quote_position,
     section_zones,
     zone_at,
 )
@@ -48,8 +48,8 @@ class ExtractionContext:
 class FlashcardPipeline:
     def __init__(
         self,
-        llm: SupportsLLMAsk,
-        loader: SupportsLoad,
+        llm: LLM,
+        loader: SupportsLoad | None,
         chunker: DocumentChunker,
         disable_thinking: bool = False,
     ) -> None:
@@ -62,32 +62,16 @@ class FlashcardPipeline:
             for name in ("glossary", "label", "dedup")
         }
 
-    @classmethod
-    def from_config(
-        cls, config: Config, llm: SupportsLLMAsk | None = None
-    ) -> "FlashcardPipeline":
-        return cls(
-            llm=llm
-            or LLMClient(
-                url=config.open_ai.url,
-                api_key=config.open_ai.api_key.get_secret_value(),
-                model=config.open_ai.model,
-            ),
-            loader=DocumentLoader(
-                save_path=config.document_loader.save_path,
-                save_raw_path=config.document_loader.raw_path,
-            ),
-            chunker=DocumentChunker(
-                max_chars=config.document_chunker.chunk_size,
-                overlap_sentences=config.document_chunker.chunk_overlap,
-            ),
-            disable_thinking=config.extract_rules_step.disable_thinking,
-        )
-
     def run(self, path: Path) -> ExtractionContext:
-        ctx = ExtractionContext(text=self._loader.load(path))
+        if self._loader is None:
+            raise ValueError("FlashcardPipeline.run needs a loader; use run_text")
+        logger.info("Pipeline: loading {}", path.name)
+        return self.run_text(self._loader.load(path))
+
+    def run_text(self, text: str) -> ExtractionContext:
+        ctx = ExtractionContext(text=text)
         ctx.chunks = self._chunker.chunk(ctx.text)
-        logger.info("Pipeline: {} -> {} chunks", path.name, len(ctx.chunks))
+        logger.info("Pipeline: {} chunks", len(ctx.chunks))
 
         ctx.glossary = self._glossary(ctx.chunks)
         logger.info("Pipeline: glossary {}", sorted(ctx.glossary))
@@ -105,36 +89,20 @@ class FlashcardPipeline:
         logger.info("Pipeline: {} flashcards after deduplication", len(ctx.flashcards))
         return ctx
 
-    def _ask_json(
-        self, system_prompt: str, prompt: str, tries: int = 2
-    ) -> dict[str, Any]:
-        for attempt in range(tries):
-            try:
-                content = self._llm.ask(
-                    prompt=prompt,
-                    system_prompt=system_prompt,
-                    temperature=0.0,
-                    max_completion_tokens=8192,
-                    disable_thinking=self._disable_thinking,
-                )
-                payload = json.loads(extract_json_content(content))
-            except (CompletionError, json.JSONDecodeError) as error:
-                logger.warning(
-                    "Ask JSON: attempt {}/{} failed: {}",
-                    attempt + 1,
-                    tries,
-                    error,
-                )
-                continue
-            if isinstance(payload, dict):
-                return payload
-            logger.warning(
-                "Ask JSON: attempt {}/{} returned non-object: {!r}",
-                attempt + 1,
-                tries,
-                payload,
-            )
-        return {}
+    def _ask_json(self, system_prompt: str, prompt: str) -> dict[str, Any]:
+        content = self._llm.ask(
+            prompt=prompt,
+            system_prompt=system_prompt,
+            temperature=0.0,
+            max_completion_tokens=8192,
+            disable_thinking=self._disable_thinking,
+        )
+        payload = json.loads(extract_json_content(content))
+        if payload == []:  # a small model answers `[]` for "nothing in this chunk"
+            return {}
+        if not isinstance(payload, dict):
+            raise ValueError("the model reply is not a JSON object")
+        return cast(dict[str, Any], payload)
 
     def _glossary(self, chunks: list[DocumentChunk]) -> dict[str, Metric]:
         glossary: dict[str, Metric] = {}
@@ -152,7 +120,7 @@ class FlashcardPipeline:
                 try:
                     metrics.append(Metric.model_validate(item))
                 except ValidationError:
-                    logger.warning("Glossary: skipping invalid metric {!r}", item)
+                    logger.warning("Glossary: skipping an invalid metric")
             logger.debug(
                 "Glossary: chunk {} -> {}", chunk.index, [m.id for m in metrics]
             )
@@ -178,12 +146,15 @@ class FlashcardPipeline:
                 try:
                     statement = Statement.model_validate(item)
                 except ValidationError:
-                    logger.warning("Label: skipping invalid statement {!r}", item)
+                    logger.warning("Label: skipping an invalid statement")
                     continue
-                position = quote_position(statement.quote, chunk.text)
-                statement.chunk_index = chunk.index
-                statement.quote_ok = position is not None
-                statement.zone = zone_at(zones, chunk.start_char + (position or 0))
+                span = quote_span(statement.quote, chunk.text)
+                if span is not None:  # keep the document's own words
+                    statement.quote = chunk.text[slice(*span)]
+                statement.quote_ok = span is not None
+                statement.zone = zone_at(
+                    zones, chunk.start_char + (span[0] if span else 0)
+                )
                 statements.append(statement)
         return statements
 
@@ -294,18 +265,5 @@ class FlashcardPipeline:
         return [card for i, card in enumerate(cards) if i not in dropped]
 
 
-if __name__ == "__main__":
-    from argparse import ArgumentParser
-
-    parser = ArgumentParser()
-    parser.add_argument("--path", type=Path, required=True)
-    parser.add_argument("--output", type=Path)
-    args = parser.parse_args()
-
-    pipeline = FlashcardPipeline.from_config(Config())
-    flashcards = pipeline.run(args.path).flashcards
-    lines = [card.model_dump_json() for card in flashcards]
-    if args.output:
-        args.output.write_text("\n".join(lines) + "\n")
-    for line in lines:
-        logger.info("Flashcard: {}", line)
+if __name__ == "__main__":  # `pipelines` sits below `app`, so it cannot run the CLI
+    raise SystemExit("use: python -m adhd_screener.app.extract_cli --path <article>")

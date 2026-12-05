@@ -84,6 +84,9 @@ jobs:
       - name: Install Dependencies
         run: uv sync --frozen
 
+      - name: Run Import Linter
+        run: uv run lint-imports
+
       - name: Run Tests
         env:
           RUN_SLOW_TESTS: "1"

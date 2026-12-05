@@ -1,6 +1,7 @@
 import hashlib
 import re
 import tempfile
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
@@ -8,37 +9,36 @@ from typing import Protocol
 
 import streamlit as st
 
+from adhd_screener.knowledge.assistant import AssistantReply, ProposalStatus
 from adhd_screener.ui import components as ui
-from adhd_screener.ui.assistant import AssistantReply
 from adhd_screener.ui.backend import ExtractionResult
+from adhd_screener.ui.confirm import confirm_button
 from adhd_screener.ui.flashcards import (
     FILTER_LABELS,
     ChatMessage,
     Flashcard,
     FlashcardFilter,
-    accept_all_staged,
-    apply_proposal,
+    FlashcardStatus,
+    Proposal,
     count_by_status,
     filter_flashcards,
     initial_messages,
-    merge_new_flashcards,
-    set_status,
 )
 
-
-class Assistant(Protocol):
-    def reply(self, card: Flashcard, request: str) -> AssistantReply: ...
-
-    def reply_detached(
-        self, request: str, cards: list[Flashcard]
-    ) -> AssistantReply: ...
+POPULATION_LABELS = {"adult": "dorośli", "kids": "dzieci"}
 
 
 class StudioBackend(Protocol):
-    @property
-    def assistant(self) -> Assistant: ...
+    """Cards come from the repository on every rerun; actions write through it."""
 
+    def cards(self) -> list[Flashcard]: ...
     def extract(self, path: Path) -> ExtractionResult: ...
+    def set_status(self, card_id: str, status: FlashcardStatus) -> str | None: ...
+    def accept_all(self, ids: Sequence[str]) -> str | None: ...
+    def withdraw(self, card_id: str) -> str | None: ...
+    def reindex(self) -> int: ...
+    def reply(self, card_id: str, request: str) -> AssistantReply: ...
+    def apply(self, proposal: Proposal) -> bool: ...
 
 
 @dataclass(frozen=True)
@@ -49,75 +49,94 @@ class UploadedFile:
     error: str | None = None
 
 
+def init_chat_state(scope: str = "") -> None:
+    """The session keys of one chat; `scope` prefixes them (and its widget keys)."""
+    st.session_state.setdefault(f"{scope}messages", initial_messages())
+    st.session_state.setdefault(f"{scope}selected", None)
+    st.session_state.setdefault(f"{scope}chat_draft", "")
+
+
 def init_state() -> None:
     defaults = {
-        "flashcards": [],
-        "messages": initial_messages(),
         "files": [],
-        "selected": None,
         "filter": "all",
         "activated": False,
-        "chat_draft": "",
         "processed": set(),
+        "session_cards": [],  # ids of the cards extracted in this session
         "intake_shown": False,
+        "notice": None,  # a warning from the last card action, shown once
     }
     for key, value in defaults.items():
         st.session_state.setdefault(key, value)
+    init_chat_state()
 
 
-def _cards() -> list[Flashcard]:
-    return st.session_state.flashcards
+DISCUSSABLE = ("staged", "accepted")
+SHOW_OLDER = "show_older"
 
 
-def _selected_card() -> Flashcard | None:
+def selected_card(cards: list[Flashcard], scope: str = "") -> Flashcard | None:
     return next(
         (
             r
-            for r in _cards()
-            if r.id == st.session_state.selected and r.status == "staged"
+            for r in cards
+            if r.id == st.session_state[f"{scope}selected"] and r.status in DISCUSSABLE
         ),
         None,
     )
 
 
-def _set_cards(cards: list[Flashcard]) -> None:
-    st.session_state.flashcards = cards
+def _remember(card_ids: Iterable[str]) -> None:
+    """Cards extracted in this session are the ones the Studio shows."""
+    session: list[str] = st.session_state.session_cards
+    session.extend(i for i in card_ids if i not in session)
+
+
+def _on_status(backend: StudioBackend, card_id: str, status: FlashcardStatus) -> None:
+    st.session_state.notice = backend.set_status(card_id, status)
     st.session_state.activated = False
 
 
-def _on_status(card_id: str, status: str) -> None:
-    _set_cards(set_status(_cards(), card_id, status))  # type: ignore[arg-type]
+def _on_accept_all(backend: StudioBackend, ids: Sequence[str]) -> None:
+    st.session_state.notice = backend.accept_all(ids)
+    st.session_state.activated = False
 
 
-def _on_accept_all() -> None:
-    _set_cards(accept_all_staged(_cards()))
+def _on_withdraw(backend: StudioBackend, card_id: str) -> None:
+    st.session_state.notice = backend.withdraw(card_id)
+    st.session_state.activated = False
 
 
-def _on_select(card_id: str | None) -> None:
-    st.session_state.selected = card_id
+def select_card(card_id: str | None, scope: str = "") -> None:
+    st.session_state[f"{scope}selected"] = card_id
 
 
-def _on_activate() -> None:
+def _on_activate(backend: StudioBackend) -> None:
+    count = backend.reindex()
     st.session_state.activated = True
+    st.session_state.index_notice = f"Zindeksowano zaakceptowane fiszki: {count}."
 
 
-def _resolve_proposal(index: int, apply: bool) -> None:
-    message: ChatMessage = st.session_state.messages[index]
+def _resolve_proposal(
+    backend: StudioBackend, index: int, apply: bool, scope: str = ""
+) -> None:
+    message: ChatMessage = st.session_state[f"{scope}messages"][index]
     proposal = message.proposal
     if proposal is None:
         return
-    target = next((r for r in _cards() if r.id == proposal.flashcard_id), None)
-    if proposal.delete_flashcards:
-        staged = {r.id for r in _cards() if r.status == "staged"}
-        apply = apply and any(r.id in staged for r in proposal.delete_flashcards)
-    elif proposal.new_flashcard is None:
-        apply = apply and target is not None and target.status == "staged"
-    if apply:
-        _set_cards(apply_proposal(_cards(), proposal))
-    st.session_state.messages[index] = replace(
-        message,
-        proposal=replace(proposal, status="applied" if apply else "discarded"),
+    applied = apply and backend.apply(proposal)
+    if applied:
+        st.session_state.activated = False
+    st.session_state[f"{scope}messages"][index] = replace(
+        message, proposal=replace(proposal, status=resolved_status(apply, applied))
     )
+
+
+def resolved_status(apply: bool, applied: bool) -> ProposalStatus:
+    """An approved proposal that did not apply is stale, not discarded."""
+    if not apply:
+        return "discarded"
+    return "applied" if applied else "stale"
 
 
 MIN_TEXT_CHARS = 200
@@ -177,7 +196,8 @@ def _ingest(backend: StudioBackend, name: str, data: bytes) -> UploadedFile | No
         st.session_state.files.append(uploaded)
         return uploaded
     st.session_state.processed.add(key)
-    _set_cards(merge_new_flashcards(_cards(), result.flashcards))
+    st.session_state.activated = False
+    _remember(card.id for card in result.flashcards)
     uploaded = UploadedFile(name, size_mb, len(result.flashcards))
     st.session_state.files.append(uploaded)
     if st.session_state.selected is None and result.flashcards:
@@ -199,7 +219,7 @@ def _run_intake(backend: StudioBackend, name: str, data: bytes) -> None:
 def _intake_dialog(backend: StudioBackend) -> None:
     st.caption(
         "Wklej tekst artykułu albo prześlij plik. Z materiału wyodrębnię "
-        "fiszki do przeglądu. Możesz też pominąć ten krok i dodać fiszkę w czacie."
+        "fiszki do przeglądu."
     )
     paste_tab, file_tab = st.tabs(["Wklej tekst", "Prześlij plik"])
     with paste_tab:
@@ -258,52 +278,72 @@ def _render_sources(backend: StudioBackend) -> None:
                 )
 
 
-def _render_card(card: Flashcard) -> None:
+def _render_card(backend: StudioBackend, card: Flashcard) -> None:
     is_selected = st.session_state.selected == card.id
     with st.container(border=True, key=f"card-{card.id}"):
         st.markdown(ui.flashcard_card(card), unsafe_allow_html=True)
-        if card.status == "deleted":
+        if card.status == "withdrawn":
             return
-        if card.status != "staged":
-            return
-        cols = st.columns([1, 1, 1, 2])
-        cols[0].button(
-            "Zaakceptuj",
-            key=f"accept-{card.id}",
-            type="primary",
-            on_click=_on_status,
-            args=(card.id, "accepted"),
-        )
-        cols[1].button(
-            "Usuń",
-            key=f"delete-{card.id}",
-            on_click=_on_status,
-            args=(card.id, "deleted"),
-        )
-        cols[2].button(
-            "Omawiana" if is_selected else "Omów z asystentem",
-            key=f"select-{card.id}",
-            disabled=is_selected,
-            on_click=_on_select,
-            args=(card.id,),
-        )
+        with st.container(horizontal=True, vertical_alignment="center"):
+            if card.status == "deleted":
+                st.button(
+                    "Przywróć",
+                    key=f"restore-{card.id}",
+                    on_click=_on_status,
+                    args=(backend, card.id, "staged"),
+                )
+                return
+            if card.status == "staged":
+                st.button(
+                    "Zaakceptuj",
+                    key=f"accept-{card.id}",
+                    type="primary",
+                    on_click=_on_status,
+                    args=(backend, card.id, "accepted"),
+                )
+                st.button(
+                    "Usuń",
+                    key=f"delete-{card.id}",
+                    on_click=_on_status,
+                    args=(backend, card.id, "deleted"),
+                )
+            st.button(
+                "Omawiana" if is_selected else "Omów z asystentem",
+                key=f"select-{card.id}",
+                disabled=is_selected,
+                on_click=select_card,
+                args=(card.id,),
+            )
+            if card.status == "accepted":
+                confirm_button(
+                    "Wycofaj",
+                    f"withdraw-card-{card.id}",
+                    _on_withdraw,
+                    (backend, card.id),
+                    question="Wycofać fiszkę z analiz?",
+                )
 
 
-def _render_flashcards() -> None:
-    counts = count_by_status(_cards())
-    head, action = st.columns([3, 1], vertical_alignment="bottom")
-    head.markdown(
-        ui.section_heading("2 · Przejrzyj fiszki z tej sesji")
+def _render_flashcards(
+    backend: StudioBackend, cards: list[Flashcard], older: int
+) -> None:
+    counts = count_by_status(cards)
+    st.markdown(
+        ui.section_heading("2 · Przejrzyj fiszki")
         + '<div class="ds-hint" style="font-size:15px">'
         f"Fiszki: {counts['all']} · zaakceptowane: {counts['accepted']} · "
-        f"oczekujące: {counts['staged']} · usunięte: {counts['deleted']}</div>",
+        f"oczekujące: {counts['staged']} · usunięte: {counts['deleted']} · "
+        f"wycofane: {counts['withdrawn']}</div>",
         unsafe_allow_html=True,
     )
-    action.button(
-        "Zaakceptuj wszystkie oczekujące",
+    st.button(
+        "Zaakceptuj wszystkie",
         disabled=counts["staged"] == 0,
         on_click=_on_accept_all,
-        width="stretch",
+        args=(backend, [card.id for card in cards]),
+    )
+    st.checkbox(
+        f"Pokaż też oczekujące z wcześniejszych sesji ({older})", key=SHOW_OLDER
     )
 
     picked = st.pills(
@@ -316,96 +356,90 @@ def _render_flashcards() -> None:
     )
     flt: FlashcardFilter = picked or "all"  # type: ignore[assignment]
 
-    visible = filter_flashcards(_cards(), flt)
+    visible = filter_flashcards(cards, flt)
     if not visible:
-        st.markdown(
-            '<div class="ds-hint" style="padding:32px;text-align:center;background:'
-            '#FFF;border:1px dashed #A9B6C1;border-radius:12px">'
-            "Brak fiszek w tym stanie.</div>",
-            unsafe_allow_html=True,
+        empty = (
+            "Brak fiszek w tym stanie."
+            if cards
+            else "Nie dodano jeszcze fiszek w tej sesji. Dodaj materiał źródłowy."
         )
+        st.markdown(f'<div class="ds-empty">{empty}</div>', unsafe_allow_html=True)
     for card in visible:
-        _render_card(card)
+        _render_card(backend, card)
 
 
-def _send(backend: StudioBackend) -> None:
-    text = st.session_state.chat_draft.strip()
+def _send(backend: StudioBackend, card: Flashcard, scope: str) -> None:
+    text = st.session_state[f"{scope}chat_draft"].strip()
     if not text:
         return
-    messages: list[ChatMessage] = st.session_state.messages
+    messages: list[ChatMessage] = st.session_state[f"{scope}messages"]
     messages.append(ChatMessage("user", text))
-    card = _selected_card()
-    if card is None:
-        reply = backend.assistant.reply_detached(text, _cards())
-    else:
-        reply = backend.assistant.reply(card, text)
+    reply = backend.reply(card.id, text)
     messages.append(ChatMessage("bot", reply.text, reply.proposal))
-    st.session_state.chat_draft = ""
+    st.session_state[f"{scope}chat_draft"] = ""
 
 
-def _render_chat(backend: StudioBackend) -> None:
-    card = _selected_card()
+def render_chat(
+    backend: StudioBackend, card: Flashcard | None, scope: str = ""
+) -> None:
+    """The assistant chat. `scope` prefixes its session and widget keys, so two
+    chats can share a page. It edits the description of the selected card."""
     with st.container(border=True):
         st.markdown(
             ui.chat_header(card.title if card else None), unsafe_allow_html=True
         )
-        with st.container(height=440, border=False):
-            for index, message in enumerate(st.session_state.messages):
-                st.markdown(
-                    ui.chat_bubble(message.role, message.text), unsafe_allow_html=True
+        for index, message in enumerate(st.session_state[f"{scope}messages"]):
+            st.markdown(
+                ui.chat_bubble(message.role, message.text), unsafe_allow_html=True
+            )
+            proposal = message.proposal
+            if proposal is None:
+                continue
+            st.markdown(ui.proposal_card(proposal), unsafe_allow_html=True)
+            if proposal.status != "pending":
+                st.markdown(ui.proposal_outcome(proposal), unsafe_allow_html=True)
+                continue
+            with st.container(horizontal=True):
+                st.button(
+                    "Zatwierdź nową wersję"
+                    if proposal.new_version
+                    else "Zastosuj do fiszki",
+                    key=f"{scope}apply-{index}",
+                    type="primary",
+                    on_click=_resolve_proposal,
+                    args=(backend, index, True, scope),
                 )
-                proposal = message.proposal
-                if proposal is None:
-                    continue
-                st.markdown(ui.proposal_card(proposal), unsafe_allow_html=True)
-                if proposal.status == "pending":
-                    apply_col, discard_col = st.columns(2)
-                    apply_col.button(
-                        "Zastosuj do fiszki",
-                        key=f"apply-{index}",
-                        type="primary",
-                        on_click=_resolve_proposal,
-                        args=(index, True),
-                    )
-                    discard_col.button(
-                        "Odrzuć",
-                        key=f"discard-{index}",
-                        on_click=_resolve_proposal,
-                        args=(index, False),
-                    )
-                else:
-                    st.markdown(ui.proposal_outcome(proposal), unsafe_allow_html=True)
+                st.button(
+                    "Odrzuć",
+                    key=f"{scope}discard-{index}",
+                    on_click=_resolve_proposal,
+                    args=(backend, index, False, scope),
+                )
 
+        if card is None:
+            st.info("Wybierz fiszkę („Omów z asystentem”), aby zmienić jej opis.")
+            return
         st.text_area(
             "Wiadomość do asystenta fiszek",
-            key="chat_draft",
+            key=f"{scope}chat_draft",
             height=80,
-            placeholder=(
-                "Napisz asystentowi, jak zmienić wybraną fiszkę"
-                if card
-                else "Opisz nową fiszkę albo napisz, którą usunąć"
-            ),
+            placeholder="Napisz asystentowi, jak zmienić wybraną fiszkę",
             label_visibility="collapsed",
         )
-        send_col, detach_col = st.columns([1, 1.4])
-        send_col.button(
+        st.button(
             "Wyślij",
             type="primary",
             icon=":material/arrow_forward:",
+            key=f"{scope}send",
             on_click=_send,
-            args=(backend,),
+            args=(backend, card, scope),
         )
-        if card is not None:
-            detach_col.button(
-                "Odepnij fiszkę", key="detach", on_click=_on_select, args=(None,)
-            )
 
 
-def _render_activation() -> None:
-    counts = count_by_status(_cards())
+def _render_activation(backend: StudioBackend, cards: list[Flashcard]) -> None:
+    counts = count_by_status(cards)
     with st.container(border=True):
-        text, action = st.columns([3, 1], vertical_alignment="center")
-        text.markdown(
+        st.markdown(
             ui.activation_text(
                 counts["accepted"],
                 counts["staged"],
@@ -414,17 +448,21 @@ def _render_activation() -> None:
             ),
             unsafe_allow_html=True,
         )
+        notice = st.session_state.pop("index_notice", None)
+        if notice:
+            st.success(notice)
         label = (
-            "Indeksowanie…"
+            "Zindeksowano"
             if st.session_state.activated
             else f"Aktywuj zaakceptowane fiszki ({counts['accepted']})"
         )
-        action.button(
+        st.button(
             label,
+            key="activate",
             type="primary",
             disabled=counts["accepted"] == 0 or st.session_state.activated,
             on_click=_on_activate,
-            width="stretch",
+            args=(backend,),
         )
 
 
@@ -441,10 +479,19 @@ def render_studio(backend: StudioBackend) -> None:
     if not st.session_state.intake_shown:
         st.session_state.intake_shown = True
         _intake_dialog(backend)
+    if st.session_state.notice:
+        st.warning(st.session_state.notice)
+        st.session_state.notice = None
+    # Only cards from this session; pending ones from earlier sessions on request.
+    stored = backend.cards()
+    mine = set(st.session_state.session_cards)
+    older = [c for c in stored if c.status == "staged" and c.id not in mine]
+    show_older = st.session_state.get(SHOW_OLDER, False)
+    cards = [c for c in stored if c.id in mine or (show_older and c in older)]
     main, chat = st.columns([1.6, 1], gap="large")
     with main:
         _render_sources(backend)
-        _render_flashcards()
+        _render_flashcards(backend, cards, len(older))
     with chat:
-        _render_chat(backend)
-    _render_activation()
+        render_chat(backend, selected_card(cards))
+    _render_activation(backend, cards)

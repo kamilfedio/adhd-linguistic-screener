@@ -1,17 +1,5 @@
 """Build a proxy norm from PolEmo 2.0.
-
-PolEmo 2.0 (Kocoń et al. 2019, CC BY 4.0): http://hdl.handle.net/11321/710
-Download the raw version and put its `meta.tsv` in data/external/polemo_raw/
-(git-ignored: the texts contain names of doctors). Two files are written, no texts:
-
-- polemo.json: the one-sided tail cutoffs of both directions at ALPHA and a P0-P100
-  grid (for the percentile position).
-  Count-ruled measures (L1, repetitions, disfluencies) are tested on the raw count; the
-  `rate` (events per word) makes their cutoff grow with the text length.
-- polemo_null.json: for every reference text, which (measure, direction) tails it is
-  in, stored as bit masks with their counts. It gives the base rate of any card set.
-
-    uv run python tools/build_norm.py [--meta path/to/meta.tsv]
+uv run python tools/build_norm.py [--meta path/to/meta.tsv]
 """
 
 import csv
@@ -25,14 +13,16 @@ from pathlib import Path
 
 from loguru import logger
 
-from adhd_screener.metrics import (
+from adhd_screener.config import ROOT
+from adhd_screener.screening.definition import registry_hash
+from adhd_screener.screening.metrics import (
     METRICS,
     NORM_MAX_WORDS,
     NORM_MIN_WORDS,
     compute_all,
     tokenize,
 )
-from adhd_screener.norm import REPEAT_MIN, Tail, deviates, make_tail, observed
+from adhd_screener.screening.norm import REPEAT_MIN, Tail, deviates, make_tail, observed
 
 DOMAINS = ("medycyna", "hotele")  # first-person accounts of a visit or a stay
 MIN_WORDS, MAX_WORDS = NORM_MIN_WORDS, NORM_MAX_WORDS  # our written texts
@@ -92,6 +82,7 @@ def build(texts: list[str]) -> tuple[dict[str, object], dict[str, object]]:
         },
         "built": built,
         "alpha": ALPHA,
+        "definition_hash": registry_hash(METRICS),
         "tails": {key: tail.model_dump() for key, tail in tails.items()},
     }
     null = {
@@ -126,11 +117,22 @@ def null_patterns(
 if __name__ == "__main__":
     parser = ArgumentParser()
     parser.add_argument(
-        "--meta", type=Path, default=Path("data/external/polemo_raw/meta.tsv")
+        "--meta",
+        type=Path,
+        default=ROOT / "data/external/polemo_raw/meta.tsv",
+        help="default: %(default)s",
     )
-    parser.add_argument("--output", type=Path, default=Path("data/norms/polemo.json"))
     parser.add_argument(
-        "--null-output", type=Path, default=Path("data/norms/polemo_null.json")
+        "--output",
+        type=Path,
+        default=ROOT / "data/norms/polemo.json",
+        help="default: %(default)s",
+    )
+    parser.add_argument(
+        "--null-output",
+        type=Path,
+        default=ROOT / "data/norms/polemo_null.json",
+        help="default: %(default)s",
     )
     args = parser.parse_args()
 

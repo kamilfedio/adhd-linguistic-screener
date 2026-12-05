@@ -66,46 +66,29 @@ def patched_docling(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.unit
-def test_load_txt_cleans_content_and_saves_raw_and_cleaned_files(
+def test_load_txt_returns_cleaned_content_and_writes_nothing(
     tmp_path: Path,
     fake_cleaner: FakeCleaner,
 ) -> None:
-    raw_dir = tmp_path / "raw"
-    cleaned_dir = tmp_path / "cleaned"
     source_path = tmp_path / "interview.txt"
     source_path.write_text("Original transcript\n", encoding="utf-8")
-    loader = DocumentLoader(
-        save_path=cleaned_dir,
-        save_raw_path=raw_dir,
-        cleaner=fake_cleaner,  # type: ignore
-    )
+    loader = DocumentLoader(cleaner=fake_cleaner)  # type: ignore
 
     result = loader.load(source_path)
 
     assert result == "cleaned: Original transcript\n"
     assert fake_cleaner.cleaned_inputs == ["Original transcript\n"]
-    assert (raw_dir / "interview.txt").read_text(encoding="utf-8") == (
-        "Original transcript\n"
-    )
-    assert (cleaned_dir / "interview.txt").read_text(encoding="utf-8") == (
-        "cleaned: Original transcript\n"
-    )
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["interview.txt"]
 
 
 @pytest.mark.unit
-def test_load_markdown_parses_document_and_saves_raw_and_cleaned_markdown(
+def test_load_markdown_parses_document_and_returns_cleaned_markdown(
     tmp_path: Path,
     fake_cleaner: FakeCleaner,
 ) -> None:
-    raw_dir = tmp_path / "raw"
-    cleaned_dir = tmp_path / "cleaned"
     source_path = tmp_path / "article.md"
     source_path.write_text("# Source\n", encoding="utf-8")
-    loader = DocumentLoader(
-        save_path=cleaned_dir,
-        save_raw_path=raw_dir,
-        cleaner=fake_cleaner,  # type: ignore
-    )
+    loader = DocumentLoader(cleaner=fake_cleaner)  # type: ignore
 
     result = loader.load(source_path)
 
@@ -114,21 +97,12 @@ def test_load_markdown_parses_document_and_saves_raw_and_cleaned_markdown(
     assert converter.converted_paths == [source_path]
     assert converter.result.document.compact_tables_calls == [True]
     assert fake_cleaner.cleaned_inputs == ["# Parsed document\n\nContent"]
-    assert (raw_dir / "article.md").read_text(encoding="utf-8") == (
-        "# Parsed document\n\nContent"
-    )
-    assert (cleaned_dir / "article.md").read_text(encoding="utf-8") == (
-        "cleaned: # Parsed document\n\nContent"
-    )
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["article.md"]
 
 
 @pytest.mark.unit
 def test_load_raises_file_not_found_for_missing_path(tmp_path: Path) -> None:
-    loader = DocumentLoader(
-        save_path=tmp_path / "cleaned",
-        save_raw_path=tmp_path / "raw",
-        cleaner=FakeCleaner(),  # type: ignore
-    )
+    loader = DocumentLoader(cleaner=FakeCleaner())  # type: ignore
 
     with pytest.raises(FileNotFoundError, match="File not found"):
         loader.load(tmp_path / "missing.txt")
@@ -138,11 +112,30 @@ def test_load_raises_file_not_found_for_missing_path(tmp_path: Path) -> None:
 def test_load_raises_value_error_for_unsupported_file_type(tmp_path: Path) -> None:
     source_path = tmp_path / "notes.csv"
     source_path.write_text("not supported", encoding="utf-8")
-    loader = DocumentLoader(
-        save_path=tmp_path / "cleaned",
-        save_raw_path=tmp_path / "raw",
-        cleaner=FakeCleaner(),  # type: ignore
-    )
+    loader = DocumentLoader(cleaner=FakeCleaner())  # type: ignore
 
     with pytest.raises(ValueError, match="Unsupported file type: .csv"):
         loader.load(source_path)
+
+
+@pytest.mark.unit
+def test_build_with_the_docling_ingestor_creates_no_folders_in_a_read_only_cwd(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from adhd_screener.app.bootstrap import build
+    from adhd_screener.config import AdaptersConfig, Config
+    from tests.fakes import ScriptedLLM
+
+    cwd = tmp_path / "app"
+    cwd.mkdir()
+    monkeypatch.chdir(cwd)
+    config = Config(
+        _env_file=None,  # pyright: ignore[reportCallIssue]
+        adapters=AdaptersConfig(ingestor="docling"),
+    )
+    cwd.chmod(0o555)
+    try:
+        build(config, llm=ScriptedLLM())
+    finally:
+        cwd.chmod(0o755)
+    assert list(cwd.iterdir()) == []

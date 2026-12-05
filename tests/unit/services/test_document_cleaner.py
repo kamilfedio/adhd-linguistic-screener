@@ -128,8 +128,11 @@ All claims expressed in this article are solely those of the authors.
 
 
 @pytest.mark.unit
-def test_clean_removes_figure_captions_and_rejoins_split_paragraph() -> None:
-    markdown = """
+@pytest.mark.parametrize(
+    ("markdown", "expected"),
+    [
+        (
+            """
 Our previous paper where each node https://doi.org/10.1371/journal.pone.0245113.g002
 
 Fig 2. Split text method for verbosity control.
@@ -141,20 +144,13 @@ Fig 3. Examples of networks graphs.
 [https://doi.org/10.1371/journal.pone.0245113.g003](https://doi.org/10.1371/journal.pone.0245113.g003)
 
 Figure 2 shows that ADHD narratives were longer.
-"""
-
-    cleaned = DocumentCleaner().clean(markdown)
-
-    assert cleaned == (
-        "Our previous paper where each node corresponded to a different nucleus"
-        " of the narrative plot (Fig 2).\n\n"
-        "Figure 2 shows that ADHD narratives were longer.\n"
-    )
-
-
-@pytest.mark.unit
-def test_clean_rejoins_paragraph_split_by_consecutive_figure_captions() -> None:
-    markdown = """
+""",
+            "Our previous paper where each node corresponded to a different nucleus"
+            " of the narrative plot (Fig 2).\n\n"
+            "Figure 2 shows that ADHD narratives were longer.\n",
+        ),
+        (  # two consecutive captions inside one sentence
+            """
 The ADHD-PI group was more disfluent than controls, p &lt;
 
 Figure 2. Proportion of disfluencies in each diagnostic group.
@@ -162,14 +158,17 @@ Figure 2. Proportion of disfluencies in each diagnostic group.
 Figure 3. Proportion of disfluencies in two subtypes of ADHD.
 
 .05, and the ADHD-C group was marginally more disfluent.
-"""
-
-    cleaned = DocumentCleaner().clean(markdown)
-
-    assert cleaned == (
-        "The ADHD-PI group was more disfluent than controls, p < .05,"
-        " and the ADHD-C group was marginally more disfluent.\n"
-    )
+""",
+            "The ADHD-PI group was more disfluent than controls, p < .05,"
+            " and the ADHD-C group was marginally more disfluent.\n",
+        ),
+    ],
+    ids=["one-caption", "consecutive-captions"],
+)
+def test_clean_removes_figure_captions_and_rejoins_split_paragraph(
+    markdown: str, expected: str
+) -> None:
+    assert DocumentCleaner().clean(markdown) == expected
 
 
 @pytest.mark.unit

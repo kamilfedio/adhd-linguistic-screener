@@ -13,6 +13,9 @@ ONE ENTRY PER VARIABLE:
   NOT measures (skip): general abilities and constructs (narrative discourse, cohesion, connectedness, verbosity, language skills),
   labels for groups of measures ("speech graph attributes", "short-range recurrences"), statistical tests and analyses (MANOVA, correlation), data transforms, tasks (story retelling),
   theories and principles, questionnaires and symptom scales (ASRS, Conners, BDI, IQ), broad domains ("language production").
+- A measure must be a quantity the study actually computed, with a name: a named metric, index, count or score.
+  A sentence that only describes an observation, an effect or a class of "errors" ("lower connectedness", "more coherence errors") does NOT define a measure:
+  do not turn it into an id such as "C" or "coherence_errors"; skip it.
 - Do not invent names that are not in the fragment.
 
 FIELDS:

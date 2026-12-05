@@ -2,128 +2,88 @@ import json
 
 import pytest
 
+from adhd_screener.llm import extract_json_content, quote_position
 from adhd_screener.pipelines.utils import (
-    extract_json_content,
     is_literature_review_attribution,
     is_review,
     majority,
     merge_glossary,
     norm_metric_name,
-    quote_position,
     section_zones,
     zone_at,
 )
 from adhd_screener.schemas import Metric
 
-
-def test_extract_json_content_leaves_valid_json_unchanged() -> None:
-    payload = '{"explanation":"ok","rules":[]}'
-    assert extract_json_content(payload) == payload
-
-
-def test_extract_json_content_strips_markdown_fence() -> None:
-    raw = '```json\n{"explanation":"ok","rules":[]}\n```'
-    assert extract_json_content(raw) == '{"explanation":"ok","rules":[]}'
+RULES = {"explanation": "ok", "rules": []}
+TWO_RULES = (
+    '"explanation":"Dodano reguły a i b.","rules":['
+    '{"name":"a","description":"da","source_fragment":"fa","examples":[]},'
+    '{"name":"b","description":"db","source_fragment":"fb","examples":[]}]}'
+)
 
 
-def test_extract_json_content_strips_trailing_bracket_garbage() -> None:
-    raw = '{"explanation":"ok","rules":[]}]}'
-    repaired = extract_json_content(raw)
-    assert json.loads(repaired) == {"explanation": "ok", "rules": []}
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ('{"explanation":"ok","rules":[]}', RULES),
+        ('```json\n{"explanation":"ok","rules":[]}\n```', RULES),  # fence
+        ('{"explanation":"ok","rules":[]}]}', RULES),  # trailing bracket garbage
+        ('{"explanation":"ok","rules":[]}}', RULES),  # trailing extra brace
+        ('"explanation":"ok","rules":[]}', RULES),  # missing leading brace
+        (TWO_RULES, json.loads("{" + TWO_RULES)),
+    ],
+)
+def test_extract_json_content_repairs_common_model_output(
+    raw: str, expected: dict
+) -> None:
+    assert json.loads(extract_json_content(raw)) == expected
 
 
-def test_extract_json_content_strips_trailing_extra_brace() -> None:
-    raw = '{"explanation":"ok","rules":[]}}'
-    repaired = extract_json_content(raw)
-    assert json.loads(repaired) == {"explanation": "ok", "rules": []}
+def test_extract_json_content_leaves_broken_input_as_it_is() -> None:
+    assert extract_json_content("not-json-at-all") == "not-json-at-all"
 
 
-def test_extract_json_content_broken_input_does_not_crash() -> None:
-    raw = "not-json-at-all"
-    assert extract_json_content(raw) == raw
-
-
-def test_extract_json_content_repairs_missing_leading_brace() -> None:
-    raw = (
-        '"explanation":"Dodano regułę x.",'
-        '"rules":[{"name":"x","description":"d",'
-        '"source_fragment":"f","examples":[]}]}'
-    )
-    repaired = extract_json_content(raw)
-    payload = json.loads(repaired)
-    assert payload["explanation"] == "Dodano regułę x."
-    assert payload["rules"][0]["name"] == "x"
-
-
-def test_extract_json_content_repairs_missing_leading_brace_multi_rule() -> None:
-    raw = (
-        '"explanation":"Dodano reguły a i b.",'
-        '"rules":['
-        '{"name":"a","description":"da",'
-        '"source_fragment":"fa","examples":[]},'
-        '{"name":"b","description":"db",'
-        '"source_fragment":"fb","examples":[]}'
-        "]}"
-    )
-    repaired = extract_json_content(raw)
-    payload = json.loads(repaired)
-    assert [rule["name"] for rule in payload["rules"]] == ["a", "b"]
-
-
-def test_is_literature_review_rejects_numbered_cluster_without_cue() -> None:
-    fragment = (
-        "Finally, deficits were demonstrated in comprehension and elaboration "
-        "of the main plot, monitorization and autocorrection of speech, online "
-        "monitorization and organization of discourse and story resolution; "
-        "such deficits could be a linguistic expression of executive deficits "
-        "often seen in ADHD [5-12]."
-    )
-    assert is_literature_review_attribution(fragment) is True
-
-
-def test_is_literature_review_rejects_author_year_without_cue() -> None:
-    fragment = (
-        "participants with ADHD produced significantly fewer essential "
-        "narrative elements (Derefinko et al., 2009; Flory et al., 2006)."
-    )
-    assert is_literature_review_attribution(fragment) is True
-
-
-def test_is_literature_review_rejects_bare_trailing_numbers() -> None:
-    fragment = "poor cohesion, and lack of subject specificity). 2-4"
-    assert is_literature_review_attribution(fragment) is True
-
-
-def test_is_literature_review_keeps_primary_with_supporting_cite() -> None:
-    fragment = (
-        "Our results suggest that the higher the number of ADHD symptoms, "
-        "the less connectivity among words [52]."
-    )
-    assert is_literature_review_attribution(fragment) is False
-
-
-def test_is_literature_review_rejects_cited_passive_association() -> None:
-    fragment = (
-        "ADHD symptoms were significantly associated with low lexical diversity "
-        "(Smith et al., 2020)."
-    )
-    assert is_literature_review_attribution(fragment) is True
-
-
-def test_is_literature_review_rejects_cited_passive_correlation() -> None:
-    fragment = (
-        "Language measures were positively correlated with ADHD symptoms "
-        "(Smith et al., 2020)."
-    )
-    assert is_literature_review_attribution(fragment) is True
-
-
-def test_is_literature_review_keeps_uncited_primary_correlation() -> None:
-    fragment = (
-        "Total number of words was positively correlated with "
-        "Hyperactivity-Impulsivity."
-    )
-    assert is_literature_review_attribution(fragment) is False
+@pytest.mark.parametrize(
+    ("fragment", "review"),
+    [
+        (
+            "Finally, deficits were demonstrated in comprehension and elaboration "
+            "of the main plot, monitorization and autocorrection of speech, online "
+            "monitorization and organization of discourse and story resolution; "
+            "such deficits could be a linguistic expression of executive deficits "
+            "often seen in ADHD [5-12].",
+            True,  # numbered cluster without an own-study cue
+        ),
+        (
+            "participants with ADHD produced significantly fewer essential "
+            "narrative elements (Derefinko et al., 2009; Flory et al., 2006).",
+            True,  # author-year without a cue
+        ),
+        ("poor cohesion, and lack of subject specificity). 2-4", True),
+        (
+            "Our results suggest that the higher the number of ADHD symptoms, "
+            "the less connectivity among words [52].",
+            False,  # own result with a supporting citation
+        ),
+        (
+            "ADHD symptoms were significantly associated with low lexical diversity "
+            "(Smith et al., 2020).",
+            True,  # cited passive association
+        ),
+        (
+            "Language measures were positively correlated with ADHD symptoms "
+            "(Smith et al., 2020).",
+            True,  # cited passive correlation
+        ),
+        (
+            "Total number of words was positively correlated with "
+            "Hyperactivity-Impulsivity.",
+            False,  # uncited primary correlation
+        ),
+    ],
+)
+def test_is_literature_review_attribution(fragment: str, review: bool) -> None:
+    assert is_literature_review_attribution(fragment) is review
 
 
 def test_quote_position_ignores_spacing_and_case() -> None:

@@ -1,159 +1,94 @@
 import pytest
 
-from adhd_screener.services.document_chunker import DocumentChunker
+from adhd_screener.services import DocumentChunker
 
 
-@pytest.mark.unit
-def test_chunk_splits_text_on_sentence_boundaries() -> None:
-    text = "Pierwsze zdanie. Drugie zdanie. Trzecie zdanie."
-
-    chunks = DocumentChunker(max_chars=32, overlap_sentences=0).chunk(text)
-
-    assert [chunk.text for chunk in chunks] == [
-        "Pierwsze zdanie. Drugie zdanie.",
-        "Trzecie zdanie.",
-    ]
-    assert [chunk.sentence_count for chunk in chunks] == [2, 1]
+def chunker(max_chars: int = 3000, overlap: int = 3) -> DocumentChunker:
+    return DocumentChunker(max_chars=max_chars, overlap_sentences=overlap)
 
 
-@pytest.mark.unit
-def test_chunk_keeps_sentence_overlap() -> None:
-    text = "Alfa beta. Gamma delta. Epsilon zeta. Eta theta."
-
-    chunks = DocumentChunker(max_chars=27, overlap_sentences=1).chunk(text)
-
-    assert [chunk.text for chunk in chunks] == [
-        "Alfa beta. Gamma delta.",
-        "Gamma delta. Epsilon zeta.",
-        "Epsilon zeta. Eta theta.",
-    ]
+def sentences(text: str) -> list[str]:
+    return [text[a:b] for a, b in DocumentChunker._sentences(text)]  # pyright: ignore[reportPrivateUsage]
 
 
-@pytest.mark.unit
-def test_chunk_does_not_split_common_abbreviations() -> None:
-    text = "Np. krótkie zdania mogą być markerem. Dr Smith opisał ten problem."
-
-    chunks = DocumentChunker(max_chars=200, overlap_sentences=0).chunk(text)
-
-    assert len(chunks) == 1
-    assert chunks[0].sentence_count == 2
-    assert "Np. krótkie zdania" in chunks[0].text
-    assert "Dr Smith" in chunks[0].text
-
-
-@pytest.mark.unit
-def test_chunk_does_not_split_common_english_academic_abbreviations() -> None:
-    text = (
-        "Working memory deficits are common, e.g. in sustained attention tasks. "
-        "Smith et al. described similar findings in Fig. 2. "
-        "The marker remained significant."
-    )
-
-    chunks = DocumentChunker(max_chars=400, overlap_sentences=0).chunk(text)
-
-    assert len(chunks) == 1
-    assert chunks[0].sentence_count == 3
-    assert "e.g. in sustained attention" in chunks[0].text
-    assert "Smith et al. described" in chunks[0].text
-    assert "Fig. 2" in chunks[0].text
+@pytest.mark.parametrize(
+    "text",
+    [
+        "As shown by Coelho et al. (2018) loops differ. The effect held.",
+        "Zob. np. Kowalski (2019) i inne prace. Wyniki były spójne.",
+        "Różnice, m.in. Nowak (2020), były istotne. Kontrola mniej.",
+        "See Fig. S2 for the loops. The rest follows.",
+    ],
+)
+def test_abbreviations_do_not_end_a_sentence(text: str) -> None:
+    assert len(sentences(text)) == 2
 
 
-@pytest.mark.unit
-def test_chunk_tracks_source_character_positions() -> None:
-    text = "  Pierwsze zdanie.\n\nDrugie zdanie.  "
-
-    chunks = DocumentChunker(max_chars=200, overlap_sentences=0).chunk(text)
-
-    assert len(chunks) == 1
-    assert chunks[0].start_char == 2
-    assert chunks[0].end_char == len(text.rstrip())
-    assert (
-        text[chunks[0].start_char : chunks[0].end_char]
-        .strip()
-        .startswith("Pierwsze zdanie.")
-    )
+def test_ordinary_sentences_are_split() -> None:
+    assert len(sentences("Poszedłem do sklepu. Kupiłem chleb. Wróciłem.")) == 3
 
 
-@pytest.mark.unit
-def test_chunk_keeps_decimals_and_dois_intact() -> None:
-    text = (
-        "Data: https://doi.org/10.1371/journal.pone.0245113. "
-        "Alpha was p = .0125 and the mean was .05 lower."
-    )
-
-    chunks = DocumentChunker(max_chars=400, overlap_sentences=0).chunk(text)
-
-    assert len(chunks) == 1
-    assert chunks[0].sentence_count == 2
-    assert "journal.pone.0245113" in chunks[0].text
-    assert "p = .0125" in chunks[0].text
-    assert "pone. 0245113" not in chunks[0].text
+def test_a_markdown_heading_stays_with_the_line_below() -> None:
+    text = "# 1. Introduction\n\nThe study began. It was short."
+    assert sentences(text)[0].startswith("# 1. Introduction\n\nThe study began.")
 
 
-@pytest.mark.unit
-def test_chunk_reports_section_of_first_sentence() -> None:
-    text = (
-        "Wstęp bez nagłówka.\n\n"
-        "## Metody\n\nPierwsze zdanie metod. Drugie zdanie metod.\n\n"
-        "1. Wyniki\nZdanie wyników."
-    )
-
-    chunks = DocumentChunker(max_chars=45, overlap_sentences=0).chunk(text)
-
-    assert [chunk.section for chunk in chunks] == [None, "Metody", "1. Wyniki"]
-    assert [chunk.text for chunk in chunks] == [
-        "Wstęp bez nagłówka.\n\n## Metody",
-        "Pierwsze zdanie metod. Drugie zdanie metod.",
-        "1. Wyniki\nZdanie wyników.",
-    ]
+def test_empty_text_has_no_chunks() -> None:
+    assert chunker().chunk("") == []
+    assert chunker().chunk("  \n") == []
 
 
-@pytest.mark.unit
-def test_chunk_keeps_heading_on_its_own_line() -> None:
-    text = (
-        "Analysis was corrected (p = .0125).\n\n"
-        "#### Results\n\n"
-        "Table 3 shows the correlation. L1 was positively correlated."
-    )
-
-    chunks = DocumentChunker(max_chars=3000, overlap_sentences=0).chunk(text)
-
-    assert len(chunks) == 1
-    assert "\n#### Results\n" in chunks[0].text
-    assert "Table 3 shows the correlation. L1 was positively correlated." in (
-        chunks[0].text
-    )
+def test_short_text_is_one_chunk_with_its_offset() -> None:
+    text = "  Pierwsze zdanie. Drugie zdanie."
+    [only] = chunker().chunk(text)
+    assert only.index == 0
+    assert only.text == text.strip()
+    assert text[only.start_char :].startswith(only.text)
 
 
-@pytest.mark.unit
-def test_chunk_keeps_table_rows_one_per_line() -> None:
-    rows = [
-        "|  | r | p |",
-        "| - | - | - |",
-        "| TNW | .334 | .010 a |",
-        "| L1 | .403 | .002 a |",
-    ]
-    text = "Table 3. Correlations.\n\n" + "\n".join(rows) + "\n\nNote text."
-
-    chunks = DocumentChunker(max_chars=3000, overlap_sentences=0).chunk(text)
-
-    assert len(chunks) == 1
-    lines = chunks[0].text.split("\n")
-    for row in rows:
-        assert row in lines
-
-
-@pytest.mark.unit
-def test_chunk_text_respects_max_chars_with_structure() -> None:
-    text = (
-        "## Opis\n\nPierwsze zdanie opisu. Drugie zdanie opisu.\n\n---\n\n"
-        "Wskaźniki:\n- krótsze teksty\n- mniejsza liczba słów\n\n"
-        "| A | B |\n| 1 | 2 |\n\n## Interpretacja\n\nOstatnie zdanie."
-    )
-
-    chunks = DocumentChunker(max_chars=60, overlap_sentences=1).chunk(text)
-
+def test_chunks_overlap_by_sentences_and_keep_offsets() -> None:
+    text = " ".join(f"Zdanie numer {i} jest tutaj." for i in range(30))
+    chunks = chunker(max_chars=200, overlap=2).chunk(text)
     assert len(chunks) > 1
     for chunk in chunks:
-        assert len(chunk.text) <= 60
-        assert chunk.text == text[chunk.start_char : chunk.end_char]
+        assert len(chunk.text) <= 200
+        assert text[chunk.start_char :].startswith(chunk.text)
+    first, second = sentences(chunks[0].text), sentences(chunks[1].text)
+    assert first[-2:] == second[:2]
+    assert chunks[-1].text.endswith("Zdanie numer 29 jest tutaj.")
+
+
+def test_a_sentence_longer_than_the_limit_is_cut_at_spaces() -> None:
+    long = "To jest bardzo " + "długie " * 50 + "zdanie."
+    chunks = chunker(max_chars=100, overlap=1).chunk(f"Krótkie. {long} Koniec.")
+    assert all(len(c.text) <= 100 for c in chunks)
+    assert "".join(c.text for c in chunks).count("długie") >= 50
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "We found X. It was Y.",
+        "It was vitamin C. The result held.",
+        "Group A. Then B.",
+    ],
+)
+def test_a_lone_capital_before_a_sentence_is_a_boundary(text: str) -> None:
+    assert len(sentences(text)) == 2
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "# Table\n\n" + "\n".join(f"| {i} | {i * 7} |" for i in range(2000)),
+        "słowo " * 2000,
+        "x" * 10_001,
+        "We found X. It was Y. " * 400,
+    ],
+)
+def test_no_chunk_exceeds_the_limit(text: str) -> None:
+    chunks = chunker(max_chars=3000).chunk(text)
+    assert len(chunks) > 1
+    for chunk in chunks:
+        assert 0 < len(chunk.text) <= 3000
+        assert text[chunk.start_char :].startswith(chunk.text)

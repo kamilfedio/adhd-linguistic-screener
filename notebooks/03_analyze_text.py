@@ -6,31 +6,34 @@ app = marimo.App(width="medium", auto_download=["ipynb"])
 
 @app.cell
 def _():
-    import csv
     import html
 
     import marimo as mo
     import pandas as pd
-    from adhd_screener.analysis import analyze
-    from adhd_screener.metrics import METRICS, NORM_MIN_WORDS
-    from adhd_screener.norm import count_cutoff, load_norm, load_null, observed
-    from adhd_screener.render import highlight_html, legend_html
-    from adhd_screener.report import build_report
-    from adhd_screener.schemas import FlashcardSchema
+    from adhd_screener.screening.analysis import analyze
+    from adhd_screener.screening.metrics import METRICS, NORM_MIN_WORDS
+    from adhd_screener.screening.norm import (
+        count_cutoff,
+        load_norm,
+        load_null,
+        observed,
+    )
+    from adhd_screener.screening.render import highlight_html, legend_html
+    from adhd_screener.screening.report import build_report
+    from adhd_screener.screening.evaluation import load_review_cards
     from pathlib import Path
 
     return (
-        FlashcardSchema,
         METRICS,
         NORM_MIN_WORDS,
         Path,
         analyze,
         build_report,
         count_cutoff,
-        csv,
         highlight_html,
         html,
         legend_html,
+        load_review_cards,
         load_norm,
         load_null,
         mo,
@@ -76,33 +79,16 @@ def _(mo):
     mo.md(r"""
     ## Analiza tekstu: `analyze()` (obecna metoda)
 
-    Miary liczy kod (`adhd_screener.metrics.METRICS`), a `analyze()` porównuje je z normą (proxy z recenzji PolEmo 2.0) jednym testem jednostronnym na fiszkę, w kierunku fiszki, na ogonie 2,5%. Fiszki łączą się z funkcjami po nazwie (`card_key`). Wynik to status każdej fiszki, odchylenia bez fiszki, kontekst (liczba słów, ALD) oraz *base rate*: jaki odsetek tekstów referencyjnych ma co najmniej tyle odchyleń.
+    Miary liczy kod (`adhd_screener.screening.metrics.METRICS`), a `analyze()` porównuje je z normą (proxy z recenzji PolEmo 2.0) jednym testem jednostronnym na fiszkę, w kierunku fiszki, na ogonie 2,5%. Fiszki łączą się z funkcjami po nazwie (`card_key`). Wynik to status każdej fiszki, odchylenia bez fiszki, kontekst (liczba słów, ALD) oraz *base rate*: jaki odsetek tekstów referencyjnych ma co najmniej tyle odchyleń.
 
-    Notebook **nie używa LLM**. Fiszki pochodzą z zrecenzowanego zestawu `docs/flashcards_review.csv` (13 fiszek z 5 artykułów). Pipeline fiszek i historyczny eksperyment „sam LLM” są w `04_llm_only_experiment.py`.
+    Notebook **nie używa LLM**. Fiszki pochodzą z zrecenzowanego zestawu `docs/flashcards_review.csv` (13 fiszek z 5 artykułów). Pipeline fiszek jest w `02_extract_pipeline.py`.
     """)
     return
 
 
 @app.cell
-def _(FlashcardSchema, Path, csv):
-    def _load_review_cards() -> list[FlashcardSchema]:
-        cards = []
-        for row in csv.DictReader(Path("docs/flashcards_review.csv").open()):
-            metric_id = row["measure"].rsplit("(", 1)[-1].rstrip(") ")
-            cards.append(
-                FlashcardSchema(
-                    feature=row["feature"],
-                    measure=row["measure"],
-                    direction=row["direction"],
-                    population=row["population"],
-                    description=row["description"],
-                    quotes=[row["quotes"]],
-                    metric_id=metric_id,
-                )
-            )
-        return cards
-
-    review_cards = _load_review_cards()
+def _(Path, load_review_cards):
+    review_cards = load_review_cards(Path("docs/flashcards_review.csv"))
     return (review_cards,)
 
 
@@ -223,7 +209,6 @@ def _(METRICS, NORM_MIN_WORDS, count_cutoff, html, norm, observed):
                     "Status",
                     "Wartość",
                     "Test: obserwowane vs próg",
-                    "Percentyl",
                     "Powód",
                 )
             )
@@ -240,7 +225,6 @@ def _(METRICS, NORM_MIN_WORDS, count_cutoff, html, norm, observed):
                 badge(it.status),
                 fmt(it.value),
                 test_cell(it, text, rep.n_words),
-                "—" if it.percentile is None else f"P{it.percentile:.0f}",
                 REASON.get(it.reason or "", STATUS_STYLE[it.status][2]),
             ]
             weight = "font-weight:600;" if it.status == "deviation" else ""
@@ -265,12 +249,12 @@ def _(METRICS, NORM_MIN_WORDS, count_cutoff, html, norm, observed):
 @app.cell
 def _(METRICS, fmt, mo, report, selected_info, selected_text, status_table):
     _context = ", ".join(
-        f"{METRICS[c.metric_key].name} = {fmt(c.value)} (P{c.percentile:.0f})"
+        f"{METRICS[c.metric_key].name} = {fmt(c.value)} ({c.where})"
         for c in report.context
     )
     _unmatched = [
         f"- **{METRICS[u.metric_key].name}** ({u.phenomenon}, {u.direction}): "
-        f"wartość {fmt(u.value)}, P{u.percentile:.0f}. Żadna aktywna fiszka nie "
+        f"wartość {fmt(u.value)}. Żadna aktywna fiszka nie "
         "nazywa tego kierunku, więc to nie jest wynik."
         for u in report.unmatched_deviations
     ]
@@ -327,7 +311,7 @@ def _(mo):
     mo.md(r"""
     ## Raport formalny
 
-    `adhd_screener.report.build_report(text, cards, norm, null, population, source)` uruchamia `analyze()` na dowolnym tekście i zwraca gotowy dokument HTML dla klinicysty: podsumowanie z *base rate*, tekst z zaznaczonymi fragmentami, fiszki z odchyleniem (z cytatem źródłowym), tabelę pomiarów, kontekst i fiszki niesprawdzone oraz ograniczenia. Notebook tylko go wyświetla (eksperyment); dokument jest w `src/`.
+    `adhd_screener.screening.report.build_report(text, cards, norm, null, population, source)` uruchamia `analyze()` na dowolnym tekście i zwraca gotowy dokument HTML dla klinicysty: podsumowanie z *base rate*, tekst z zaznaczonymi fragmentami, fiszki z odchyleniem (z cytatem źródłowym), tabelę pomiarów, kontekst i fiszki niesprawdzone oraz ograniczenia. Notebook tylko go wyświetla (eksperyment); dokument jest w `src/`.
     """)
     return
 
@@ -388,20 +372,17 @@ def _(analyze, badge, examples_df, mo, norm, null, pd, review_cards):
                 "pair": _r.pair,
                 "label": _r.label,
                 "status": _item.reason or _item.status,
-                "percentile": _item.percentile,
             }
         )
     _long = pd.DataFrame(_rows)
     _wide = _long.pivot(
-        index=["measure", "pair"], columns="label", values=["status", "percentile"]
+        index=["measure", "pair"], columns="label", values=["status"]
     ).reset_index()
     _wide.columns = [f"{a}_{b}".strip("_") for a, b in _wide.columns]
     _wide = _wide.rename(
         columns={
             "status_present": "present",
             "status_absent": "absent",
-            "percentile_present": "p_pct",
-            "percentile_absent": "a_pct",
         }
     )
     _wide["testable"] = _wide.present.isin(["deviation", "in_range"])
@@ -426,8 +407,8 @@ def _(analyze, badge, examples_df, mo, norm, null, pd, review_cards):
                 for c in (
                     _p.measure,
                     _p.pair,
-                    badge(_p.present) + (f" P{_p.p_pct:.0f}" if _p.p_pct == _p.p_pct else ""),
-                    badge(_p.absent) + (f" P{_p.a_pct:.0f}" if _p.a_pct == _p.a_pct else ""),
+                    badge(_p.present),
+                    badge(_p.absent),
                     _p.verdict,
                 )
             )
@@ -469,14 +450,6 @@ def _(mo):
     - **Gatunek i długość (LSC „mniej”).** Na zwykłej prozie LSC „mniej” sam zgłosił odchylenie w 4 z 30 neutralnych tekstów po 109–152 słów (13%) i w 6 z 30 przy 66–79 słowach (20%), wobec 2,4% w normie PolEmo. Próba mała i jednego autora (`docs/verification_notebooks_2026-11-05.md`). Najsłabszy jest dolny kraniec zakresu 60–300 słów. To ten sam efekt gatunku co na czacie, nie błąd implementacji; wyniku LSC „mniej” krótkiego tekstu nie należy czytać jako sygnału bez normy ludzkiej.
     - **Fałszywe trafienia leksykalne.** „ha ha ha” liczy się jako powtórzenie, „znaczy” jako naprawa; to ma rozstrzygać warstwa LLM (jeszcze niezbudowana).
     - **To nie jest zwalidowane narzędzie do przesiewu ADHD.** Potrzebne są teksty ludzi (10–30 od wolontariuszy) i norma czatu.
-    """)
-    return
-
-
-@app.cell(hide_code=True)
-def _(mo):
-    mo.md(r"""
-    Historyczny eksperyment, w którym fiszki ocenia sam LLM (36% trafień, 8% fałszywych alarmów), jest w `notebooks/04_llm_only_experiment.py`.
     """)
     return
 

@@ -1,141 +1,17 @@
-import json
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from adhd_screener.clients.llm import CompletionError
+from adhd_screener.llm import CompletionError, load_prompt
 from adhd_screener.pipelines.extract import FlashcardPipeline
-from adhd_screener.pipelines.utils import load_prompt
 from adhd_screener.schemas import FlashcardSchema
 from adhd_screener.services import DocumentChunker
+from tests.extraction_script import ARTICLE
+from tests.extraction_script import scripted_llm as FakeLLM  # noqa: N812
+from tests.fakes import ScriptedLLM
 
 pytestmark = pytest.mark.unit
-
-ARTICLE = """## Introduction
-
-Previous studies found more pauses in ADHD (Smith, 2010).
-
-## Results
-
-Mean length of utterance (MLU) was higher in the ADHD group.
-MLU was positively correlated with ADHD symptoms.
-MLU was lower in ADHD participants during the second task.
-Pauses may be longer in ADHD.
-Utterance length in words was higher in the ADHD group.
-"""
-
-
-def statement(quote: str, effect: str, metric_id: str) -> dict[str, str]:
-    return {
-        "quote": quote,
-        "statement_type": "result",
-        "effect": effect,
-        "scope": "clinical_group",
-        "population": "adults",
-        "metric_id": metric_id,
-    }
-
-
-GLOSSARY = {
-    "metrics": [
-        {
-            "id": "MLU",
-            "aliases": ["mean length of utterance"],
-            "name_pl": "średnia długość wypowiedzi",
-            "what_pl": "średnią liczbę słów w wypowiedzi",
-            "phenomenon_pl": "długość wypowiedzi",
-        },
-        {
-            "id": "ULW",
-            "aliases": ["utterance length in words"],
-            "name_pl": "długość wypowiedzi w słowach",
-            "what_pl": "liczbę słów",
-            "phenomenon_pl": "długość wypowiedzi",
-        },
-        {
-            "id": "pause",
-            "aliases": ["pauses"],
-            "name_pl": "pauzy",
-            "what_pl": "pauzy",
-            "phenomenon_pl": "przerwy",
-        },
-    ]
-}
-LABELS = {
-    "statements": [
-        statement(
-            "Previous studies found more pauses in ADHD (Smith, 2010).",
-            "increased",
-            "pause",
-        ),
-        statement(
-            "Mean length of utterance (MLU) was higher in the ADHD group.",
-            "increased",
-            "MLU",
-        ),
-        statement(
-            "MLU was positively correlated with ADHD symptoms.", "increased", "MLU"
-        ),
-        statement(
-            "MLU was lower in ADHD participants during the second task.",
-            "decreased",
-            "MLU",
-        ),
-        statement("Pauses may be longer in ADHD.", "increased", "pause"),
-        statement(
-            "Utterance length in words was higher in the ADHD group.",
-            "increased",
-            "ULW",
-        ),
-        {
-            "quote": "A sentence the model made up.",
-            "statement_type": "result",
-            "effect": "increased",
-            "metric_id": "MLU",
-        },
-    ]
-}
-
-
-class FakeLLM:
-    """Answers by system prompt, so the test does not depend on call order."""
-
-    def __init__(
-        self,
-        dedup_groups: list[list[int]] | None = None,
-        *,
-        fail_first: int = 0,
-    ) -> None:
-        self.responses = {
-            load_prompt("flashcards_glossary"): GLOSSARY,
-            load_prompt("flashcards_label"): LABELS,
-            load_prompt("flashcards_dedup"): {
-                "explanation": "",
-                "groups": dedup_groups or [],
-            },
-        }
-        self.system_prompts: list[str | None] = []
-        self.disable_thinking_flags: list[bool] = []
-        self._fail_first = fail_first
-        self.ask_count = 0
-
-    def ask(
-        self,
-        prompt: str,
-        system_prompt: str | None = None,
-        temperature: float = 0.0,
-        model: str | None = None,
-        max_completion_tokens: int | None = None,
-        disable_thinking: bool = True,
-    ) -> str:
-        self.ask_count += 1
-        self.system_prompts.append(system_prompt)
-        self.disable_thinking_flags.append(disable_thinking)
-        if self.ask_count <= self._fail_first:
-            raise CompletionError("transient")
-        response: Any = self.responses[system_prompt or ""]
-        return f"```json\n{json.dumps(response)}\n```"
 
 
 class FakeLoader:
@@ -217,27 +93,35 @@ def test_pipeline_skips_review_articles() -> None:
     assert ctx.flashcards == []
 
 
-def test_ask_json_retries_once_then_succeeds() -> None:
-    llm = FakeLLM(fail_first=1)
+def test_an_llm_error_surfaces() -> None:
     pipeline = FlashcardPipeline(
-        llm=llm,
+        llm=FakeLLM(fail_first=1),
         loader=FakeLoader(ARTICLE),
         chunker=DocumentChunker(max_chars=3000, overlap_sentences=3),
     )
-    payload = pipeline._ask_json(load_prompt("flashcards_glossary"), "prompt")
-    assert payload == GLOSSARY
-    assert llm.ask_count == 2
+    with pytest.raises(CompletionError):
+        pipeline._ask_json(load_prompt("flashcards_glossary"), "prompt")
 
 
-def test_ask_json_returns_empty_dict_after_two_failures() -> None:
-    llm = FakeLLM(fail_first=2)
+def test_a_reply_that_is_not_a_json_object_is_an_error() -> None:
+    glossary = load_prompt("flashcards_glossary")
     pipeline = FlashcardPipeline(
-        llm=llm,
+        llm=ScriptedLLM({glossary: "[1, 2]"}),
         loader=FakeLoader(ARTICLE),
         chunker=DocumentChunker(max_chars=3000, overlap_sentences=3),
     )
-    assert pipeline._ask_json(load_prompt("flashcards_glossary"), "prompt") == {}
-    assert llm.ask_count == 2
+    with pytest.raises(ValueError, match="not a JSON object"):
+        pipeline._ask_json(glossary, "prompt")
+
+
+def test_an_empty_list_reply_means_nothing_found() -> None:
+    glossary = load_prompt("flashcards_glossary")
+    pipeline = FlashcardPipeline(
+        llm=ScriptedLLM({glossary: "[]"}),
+        loader=FakeLoader(ARTICLE),
+        chunker=DocumentChunker(max_chars=3000, overlap_sentences=3),
+    )
+    assert pipeline._ask_json(glossary, "prompt") == {}
 
 
 def test_pipeline_passes_disable_thinking_to_llm() -> None:
@@ -263,3 +147,52 @@ def test_deduplicate_ignores_non_int_group_members() -> None:
     cards = pipeline._deduplicate(sample_cards())
     assert len(cards) == 1
     assert cards[0].quotes == ["qa"]
+
+
+def test_run_text_matches_run_through_a_loader() -> None:
+    pipeline = FlashcardPipeline(
+        llm=FakeLLM(),
+        loader=None,
+        chunker=DocumentChunker(max_chars=3000, overlap_sentences=3),
+    )
+    assert pipeline.run_text(ARTICLE).flashcards == run(ARTICLE).flashcards
+
+
+def test_run_without_a_loader_raises() -> None:
+    pipeline = FlashcardPipeline(
+        llm=FakeLLM(),
+        loader=None,
+        chunker=DocumentChunker(max_chars=3000, overlap_sentences=3),
+    )
+    with pytest.raises(ValueError, match="run_text"):
+        pipeline.run(Path("article.md"))
+
+
+def test_the_stored_quote_is_the_documents_own_text_not_the_models() -> None:
+    model_quote = "mean length of  utterance MLU was higher in the ADHD group"
+    labels = {
+        "statements": [
+            {
+                "quote": model_quote,
+                "statement_type": "result",
+                "effect": "increased",
+                "scope": "clinical_group",
+                "population": "adults",
+                "metric_id": "MLU",
+            }
+        ]
+    }
+    llm = FakeLLM()
+    llm.script[load_prompt("flashcards_label")] = labels
+    pipeline = FlashcardPipeline(
+        llm=llm,
+        loader=None,
+        chunker=DocumentChunker(max_chars=3000, overlap_sentences=3),
+    )
+
+    ctx = pipeline.run_text(ARTICLE)
+
+    assert [c.quotes for c in ctx.flashcards] == [
+        ["Mean length of utterance (MLU) was higher in the ADHD group"]
+    ]
+    assert ctx.flashcards[0].quotes[0] in ARTICLE

@@ -19,7 +19,6 @@ class Statement(BaseModel):
     population: str = ""
     metric_id: str = "other"
     metric_as_written: str = ""
-    chunk_index: int = 0
     quote_ok: bool = False
     zone: str = "front"
 

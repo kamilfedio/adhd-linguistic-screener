@@ -1,17 +1,11 @@
-import json
 import re
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Protocol
 
+from adhd_screener.contracts.card_rules import norm_metric_name
 from adhd_screener.schemas import Metric, Statement
 from adhd_screener.services.document_cleaner import normalize_fragment_text
-
-PROMPTS_DIR = Path("./prompts")
-
-JSON_MARKDOWN_RE = re.compile(r"^\s*```(?:json)?\s*(?P<json>.*?)\s*```\s*$", re.DOTALL)
-_MISSING_OPENING_BRACE_RE = re.compile(r'^\s*"[^"]+"\s*:')
-_JSON_DECODER = json.JSONDecoder()
 
 _NUMBERED_CITATION_RE = re.compile(
     r"\[\s*\d+(?:\s*[-–—,;]\s*\d+)*\s*\]",
@@ -64,56 +58,8 @@ _FINDINGS = {
 Zones = list[tuple[int, str]]
 
 
-class SupportsLLMAsk(Protocol):
-    def ask(
-        self,
-        prompt: str,
-        system_prompt: str | None = None,
-        temperature: float = 0.0,
-        model: str | None = None,
-        max_completion_tokens: int | None = None,
-        disable_thinking: bool = True,
-    ) -> str: ...
-
-
 class SupportsLoad(Protocol):
     def load(self, path: Path) -> str: ...
-
-
-def load_prompt(name: str) -> str:
-    return (PROMPTS_DIR / f"{name}.txt").read_text()
-
-
-def extract_json_content(content: str) -> str:
-    match = JSON_MARKDOWN_RE.match(content)
-    text = match.group("json").strip() if match is not None else content.strip()
-    if not text:
-        return text
-
-    try:
-        json.loads(text)
-        return text
-    except json.JSONDecodeError:
-        pass
-
-    if not text.startswith(("{", "[")) and _MISSING_OPENING_BRACE_RE.match(text):
-        candidate = "{" + text
-        try:
-            json.loads(candidate)
-            return candidate
-        except json.JSONDecodeError:
-            pass
-
-    for start, char in enumerate(text):
-        if char not in "{[":
-            continue
-        try:
-            _payload, end = _JSON_DECODER.raw_decode(text, start)
-        except json.JSONDecodeError:
-            continue
-        return text[start:end].strip()
-
-    return text
 
 
 def is_literature_review_attribution(source_fragment: str) -> bool:
@@ -132,11 +78,6 @@ def is_literature_review_attribution(source_fragment: str) -> bool:
     return _CURRENT_STUDY_CUE_RE.search(text) is None
 
 
-def norm_metric_name(name: str) -> str:
-    words = name.casefold().replace("_", " ").replace("-", " ").split()
-    return " ".join(word.removesuffix("s") for word in words)
-
-
 def merge_glossary(
     glossary: dict[str, Metric], alias_to_id: dict[str, str], metrics: list[Metric]
 ) -> None:
@@ -153,26 +94,6 @@ def merge_glossary(
             )
         for name in names:
             alias_to_id[name] = metric_id
-
-
-def squash_with_index(text: str) -> tuple[str, list[int]]:
-    chars: list[str] = []
-    index: list[int] = []
-    for position, char in enumerate(text):
-        for c in char.casefold():
-            if c.isalnum():
-                chars.append(c)
-                index.append(position)
-    return "".join(chars), index
-
-
-def quote_position(quote: str, text: str) -> int | None:
-    needle, _ = squash_with_index(quote)
-    if not needle:
-        return None
-    squashed, index = squash_with_index(text)
-    at = squashed.find(needle)
-    return index[at] if at >= 0 else None
 
 
 def section_zones(text: str) -> Zones:
