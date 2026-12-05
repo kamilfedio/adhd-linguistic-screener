@@ -3,6 +3,8 @@
 Praca inżynierska: proof of concept wspierania przesiewu ADHD na podstawie pisanego tekstu (czat).
 **To nie jest narzędzie diagnostyczne.** Dane pacjentów są zawsze syntetyczne albo zanonimizowane.
 
+demo: https://youtu.be/dZzwt8Htgkw
+
 ## O co w tym chodzi
 
 1. Klinicysta wrzuca artykuły naukowe. Pipeline z LLM-em zamienia je na **fiszki**: jedna miara
